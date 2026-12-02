@@ -1,0 +1,9 @@
+<!DOCTYPE html><html lang="tr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Los Santos Tombala</title><link rel="stylesheet" href="style.css"></head><body>
+<header><h1>Los Santos Tombala</h1><span id="stat"></span><button id="snd" type="button">Sesi aç</button></header>
+<main class="grid"><section>
+<div class="panel top"><div id="ball">—</div><div class="info"><small>Son çekilenler</small><div id="hist"></div><p id="ticker">Bağlanıyor…</p></div></div>
+<div class="panel"><div id="board"></div></div>
+<div class="panel prizes" id="prizes"></div></section>
+<aside><form id="f" class="panel" autocomplete="off"><h2>Kartım ve ödeme</h2><input id="code" placeholder="Kart kodu (T-XXXXXX)" maxlength="12"><input id="name" placeholder="Karakter adı" maxlength="40"><button>Kartı aç</button><p id="msg"></p></form>
+<div id="mine" class="panel" hidden></div></aside></main>
+<script src="/socket.io/socket.io.js"></script><script src="game.js"></script></body></html>

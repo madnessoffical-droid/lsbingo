@@ -1,0 +1,27 @@
+:root{--bg:#0c2f33;--panel:#134247;--line:#1f6068;--gold:#f2b705;--coral:#e4572e;--ivory:#f6efdc;--ink:#12262a}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ivory);font:16px/1.4 "Trebuchet MS",system-ui,sans-serif;min-height:100vh}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 24px;border-bottom:3px solid var(--gold)}
+h1{margin:0;font:900 clamp(20px,3vw,34px) "Arial Rounded MT Bold","Trebuchet MS",sans-serif;color:var(--gold)}
+h2{margin:0 0 10px;font-size:20px}a{color:var(--gold)}
+.grid{display:grid;grid-template-columns:1fr 340px;gap:18px;padding:18px 24px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.top{display:flex;gap:24px;align-items:center}.info{flex:1}small{color:#9fc9c9}
+#ball{flex:none;width:min(24vw,210px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,var(--ivory) 60%);border:10px solid var(--coral);color:var(--ink);display:grid;place-items:center;font:900 clamp(48px,9vw,100px) "Arial Rounded MT Bold",Impact,sans-serif}
+#ball.pop{animation:pop .6s cubic-bezier(.2,1.6,.4,1)}@keyframes pop{from{transform:scale(.3) rotate(-90deg)}}
+#hist b{display:inline-grid;place-items:center;width:44px;height:44px;margin:4px 6px 0 0;border-radius:50%;background:var(--ivory);color:var(--ink)}
+#ticker{font-size:clamp(18px,2.4vw,28px);font-weight:700;margin:12px 0 0}
+#board{display:grid;grid-template-columns:repeat(10,1fr);gap:5px}
+#board i{font-style:normal;text-align:center;padding:.35em 0;border-radius:6px;background:#0d383d;color:#5b9097;font-weight:700;font-size:clamp(14px,2vw,26px)}
+#board i.on{background:var(--coral);color:var(--ivory)}#board i.last{background:var(--gold);color:var(--ink);box-shadow:0 0 14px var(--gold)}
+.prizes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.prizes div{display:flex;flex-direction:column;gap:2px}
+.prizes strong{font-size:clamp(20px,3vw,34px);color:var(--gold)}.prizes em{font-style:normal}
+input,button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid var(--line);margin:0 6px 8px 0}input{background:#0d383d;color:var(--ivory)}
+form input{width:100%}button{background:var(--gold);color:var(--ink);font-weight:700;border:0;cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid var(--ivory)}
+button.big{font-size:22px;padding:16px 28px}button.paid{background:#4a9d6b;color:#fff}
+table{width:100%;border-collapse:separate;border-spacing:3px}td{height:44px;text-align:center;font-weight:700;background:var(--ivory);color:var(--ink);border-radius:5px}
+td.blank{background:#0d383d}td.hit{background:var(--coral);color:var(--ivory)}
+.win{margin-top:10px;padding:12px;border-radius:8px;background:var(--gold);color:var(--ink);font-weight:700}
+.adm{max-width:760px;margin:18px auto;padding:0 16px}.row{padding:8px 0;border-bottom:1px solid var(--line)}
+@media(prefers-reduced-motion:reduce){#ball.pop{animation:none}}
