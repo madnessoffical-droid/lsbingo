@@ -11,12 +11,12 @@
 <script src="/socket.io/socket.io.js"></script><script>
 const s = io(), $ = i => document.getElementById(i), K = { c1: '1. çinko', c2: '2. çinko', t: 'Tombala' }; let st = {};
 $('go').onclick = () => s.emit('admin:auth', $('pw').value, ok => { if (ok) { $('login').hidden = true; $('app').hidden = false; list(); } else $('err').textContent = 'Şifre yanlış.'; });
-function list() { s.emit('admin:list', 0, rows => $('list').innerHTML = rows.map(r => `<div class="row"><b>${r.code}</b> ${r.name || ''} ${r.wins.map(w => `<button data-c="${r.code}" data-k="${w.k}" class="${w.paid ? 'paid' : ''}">${K[w.k]} $${w.amount}: ${w.paid ? 'ödendi' : 'öde'}</button>`).join('')}</div>`).join('')); }
+function list() { s.emit('admin:list', 0, rows => $('list').innerHTML = rows.map(r => `<div class="row"><b>${r.code}</b> ${r.name || ''} <button data-del="${r.code}" style="background:#e4572e;color:#fff">Sil</button> ${r.wins.map(w => `<button data-c="${r.code}" data-k="${w.k}" class="${w.paid ? 'paid' : ''}">${K[w.k]} $${w.amount}: ${w.paid ? 'ödendi' : 'öde'}</button>`).join('')}</div>`).join('')); }
 s.on('state', x => { st = x; $('stat').textContent = `${x.status}: ${x.drawn.length}/90, ${x.count} kart, son sayı ${x.drawn.at(-1) || '-'}`; $('auto').textContent = x.auto ? 'Durdur' : 'Başlat'; if (!$('app').hidden) list(); });
 $('draw').onclick = () => s.emit('admin:draw');
 $('undo').onclick = () => s.emit('admin:undo');
 $('auto').onclick = () => s.emit('admin:auto', { on: !st.auto, sec: $('sec').value });
 $('new').onclick = () => confirm('Tüm kartlar silinecek. Ödemeler yapıldı mı?') && s.emit('admin:new', { c1: $('p1').value, c2: $('p2').value, t: $('p3').value });
 $('mk').onclick = () => s.emit('admin:cards', { n: $('n').value, name: $('nm').value }, c => $('out').textContent = c.join('   '));
-$('list').onclick = e => { const b = e.target.closest('button'); if (b) { s.emit('admin:pay', { code: b.dataset.c, k: b.dataset.k }); setTimeout(list, 150); } };
+$('list').onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.del) { if (confirm('Bu kart silinsin mi?')) s.emit('admin:del', { code: b.dataset.del }); return; } if (b) { s.emit('admin:pay', { code: b.dataset.c, k: b.dataset.k }); setTimeout(list, 150); } };
 </script></body></html>

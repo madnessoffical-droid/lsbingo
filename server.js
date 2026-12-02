@@ -77,5 +77,6 @@ io.on('connection', s => {
   });
   adm('admin:list', (_, cb) => cb([...cards.values()].map(c => ({ code: c.code, name: c.name, wins: myWins(c) }))));
   adm('admin:pay', ({ code, k }) => { const c = cards.get(code); if (c) c.paid[k] = !c.paid[k]; });
+  adm('admin:del', ({ code }) => { cards.delete(code); replay(round.drawn.slice()); io.emit('state', pub()); });
 });
 srv.listen(process.env.PORT || 3000, () => console.log('Tombala hazır'));
