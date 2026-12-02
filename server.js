@@ -1,7 +1,7 @@
 const express = require('express'), http = require('http'), { Server } = require('socket.io');
 const app = express(), srv = http.createServer(app), io = new Server(srv);
 const PW = process.env.ADMIN_PASSWORD || 'admin123';
-app.use(express.static('public'));
+app.use(express.static(__dirname, { index: 'index.html', dotfiles: 'ignore' }));
 app.get('/health', (_, r) => r.send('ok'));
 
 const rnd = n => Math.floor(Math.random() * n);
