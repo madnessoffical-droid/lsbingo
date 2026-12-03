@@ -1,9 +1,11 @@
 <!DOCTYPE html><html lang="tr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LS Bingo</title><link rel="stylesheet" href="style.css"></head><body>
-<header><h1>LS Bingo</h1><span id="stat"></span><button id="snd" type="button">Sesi aç</button></header>
+<section id="land" class="land"><button id="bingo" type="button">Bingo!</button><p>Girmek için topa tıkla</p></section>
+<section id="auth" class="land" hidden><form id="af" class="panel" autocomplete="off"><h2>Giriş ve kayıt</h2><input id="an" placeholder="Karakter adı" maxlength="30"><input id="ap" type="password" placeholder="Şifre" maxlength="60"><button data-m="login">Giriş yap</button><button data-m="register" class="alt">Kayıt ol</button><p id="am"></p></form></section>
+<div id="game" hidden>
+<header><h1>LS Bingo</h1><span id="stat"></span><span><b id="who"></b> <button id="snd" type="button">Sesi aç</button> <button id="out" type="button" class="alt">Çıkış</button></span></header>
 <main class="grid"><section>
 <div class="panel top"><div id="ball">—</div><div class="info"><small>Son çekilenler</small><div id="hist"></div><p id="ticker">Bağlanıyor…</p></div></div>
 <div class="panel"><div id="board"></div></div>
 <div class="panel prizes" id="prizes"></div></section>
-<aside><form id="f" class="panel" autocomplete="off"><h2>Kartım ve ödeme</h2><input id="code" placeholder="Kart kodu (T-XXXXXX)" maxlength="12"><input id="name" placeholder="Karakter adı" maxlength="40"><button>Kartı aç</button><p id="msg"></p></form>
-<div id="mine" class="panel" hidden></div></aside></main>
+<aside><form id="f" class="panel" autocomplete="off"><h2>Kartlarım</h2><input id="code" placeholder="Yetkilinin verdiği kart kodu" maxlength="12"><button>Kartı aç</button><p id="msg"></p></form><div id="mine"></div></aside></main></div>
 <script src="/socket.io/socket.io.js"></script><script src="game.js"></script></body></html>

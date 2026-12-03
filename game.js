@@ -29,15 +29,21 @@ s.on('state', n => {
   let t = n.status === 'waiting' ? 'Tur başlamak üzere.' : n.status === 'finished' ? 'Tombala! Tur bitti.' : `${last} geldi.`;
   for (const k in K) if (n.win[k].length && !old.win[k].length && same) { t = `${K[k]}: ${n.win[k].join(', ')}!`; say(t); }
   $('ticker').textContent = t;
-  if (me) look();
+  refresh();
 });
-function look() {
-  s.emit('lookup', me, r => {
-    const m = $('mine');
-    if (r.err) { $('msg').textContent = r.err; me = null; m.hidden = true; return; }
-    $('msg').textContent = ''; m.hidden = false;
-    m.innerHTML = `<h2>${r.name || me.code}</h2><table>${r.card.map(row => '<tr>' + row.map(v => `<td class="${!v ? 'blank' : st.drawn.includes(v) ? 'hit' : ''}">${v || ''}</td>`).join('') + '</tr>').join('')}</table>` +
-      r.wins.map(w => `<div class="win">${K[w.k]} kazandın: ${money(w.amount)}<br>${w.paid ? 'Ödendi' : 'Ödenmedi. Bu ekranı yetkiliye göster.'}</div>`).join('');
-  });
+let codes = []; try { codes = JSON.parse(localStorage.cd || '[]'); } catch (e) {}
+function refresh() {
+  if (!codes.length) return;
+  s.emit('mine', codes, list => $('mine').innerHTML = list.map(c => `<div class="panel"><h2>${c.code}</h2><table>${c.grid.map(row => '<tr>' + row.map(v => `<td class="${!v ? 'blank' : c.drawn.includes(v) ? 'hit' : ''}">${v || ''}</td>`).join('') + '</tr>').join('')}</table>` +
+    c.wins.map(w => `<div class="win">${K[w.k]} kazandın: ${money(w.amount)}<br>${w.paid ? 'Ödendi' : 'Ödenmedi. Yetkiliye bildir.'}</div>`).join('') + '</div>').join(''));
 }
-$('f').onsubmit = e => { e.preventDefault(); me = { code: $('code').value, name: $('name').value }; look(); };
+function enter(r) { try { localStorage.tk = r.token; } catch (e) {} $('land').hidden = $('auth').hidden = true; $('game').hidden = false; $('who').textContent = r.name; refresh(); }
+$('bingo').onclick = () => { $('land').hidden = true; $('auth').hidden = false; };
+$('af').onsubmit = e => e.preventDefault();
+document.querySelectorAll('#af button').forEach(b => b.onclick = () => s.emit(b.dataset.m, { name: $('an').value, pw: $('ap').value }, r => r.err ? $('am').textContent = r.err : enter(r)));
+s.on('connect', () => { let t; try { t = localStorage.tk; } catch (e) {} if (t) s.emit('resume', t, r => r.ok ? enter({ name: r.name, token: t }) : !$('game').hidden && location.reload()); });
+$('f').onsubmit = e => {
+  e.preventDefault(); const c = $('code').value.trim().toUpperCase();
+  s.emit('addcard', c, r => { if (r.err) return $('msg').textContent = r.err; $('msg').textContent = ''; if (!codes.includes(c)) codes.push(c); try { localStorage.cd = JSON.stringify(codes); } catch (e) {} $('code').value = ''; refresh(); });
+};
+$('out').onclick = () => { try { s.emit('logout', localStorage.tk); localStorage.removeItem('tk'); localStorage.removeItem('cd'); } catch (e) {} location.reload(); };

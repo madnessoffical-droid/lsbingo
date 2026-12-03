@@ -1,22 +1,47 @@
 <!DOCTYPE html><html lang="tr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Personel paneli</title><link rel="stylesheet" href="style.css"></head><body>
-<header><h1>Personel paneli</h1><a href="/">TV ekranı</a></header>
+<header><h1>Personel paneli</h1><a href="/">Oyun ekranı</a></header>
 <main class="adm">
 <section id="login" class="panel"><input id="pw" type="password" placeholder="Şifre"><button id="go">Giriş yap</button><p id="err"></p></section>
 <div id="app" hidden>
-<section class="panel"><h2 id="stat">…</h2><button id="draw" class="big">Sayı çek</button><button id="undo">Son sayıyı geri al</button>
+<section class="panel"><h2 id="stat">…</h2><button id="draw" class="big">Sayı çek</button><button id="undo" class="alt">Son sayıyı geri al</button>
 <label>Otomatik çekim: <input id="sec" type="number" value="8" min="3"> saniye</label><button id="auto">Başlat</button></section>
-<section class="panel"><h2>Yeni tur</h2><input id="p1" type="number" placeholder="1. çinko ödülü"><input id="p2" type="number" placeholder="2. çinko ödülü"><input id="p3" type="number" placeholder="Tombala ödülü"><button id="new">Yeni turu başlat</button></section>
-<section class="panel"><h2>Kart üret</h2><input id="n" type="number" value="1" min="1" max="50"><input id="nm" placeholder="Karakter adı (boş bırakılabilir)"><button id="mk">Kart üret</button><p id="out"></p></section>
-<section class="panel"><h2>Kartlar ve ödemeler</h2><div id="list"></div></section></div></main>
+<section class="panel"><h2>Yeni tur</h2><input id="p1" type="number" placeholder="1. çinko ödülü"><input id="p2" type="number" placeholder="2. çinko ödülü"><input id="p3" type="number" placeholder="Tombala ödülü"><input id="pr" type="number" placeholder="Kart fiyatı"><button id="new">Yeni turu başlat</button><p><small>Eski turun kartları arşive gider, silinmez.</small></p></section>
+<section class="panel"><h2>Aktif oyuncular</h2><div id="act"></div></section>
+<section class="panel"><h2>Oyuncu inceleme</h2><input id="q" placeholder="Oyuncu ara"><div id="ulist"></div><div id="det"></div></section>
+<section class="panel"><h2>Mali tablo</h2><table id="fin"></table></section>
+<section class="panel"><h2>Yedek</h2><button id="exp">Yedeği indir</button><label class="btnlike">Yedek yükle<input id="imp" type="file" accept=".json" hidden></label><p><small>Site uyuyunca ya da güncellenince veriler silinir. Oyundan sonra yedeği indir.</small></p></section>
+</div></main>
 <script src="/socket.io/socket.io.js"></script><script>
-const s = io(), $ = i => document.getElementById(i), K = { c1: '1. çinko', c2: '2. çinko', t: 'Tombala' }; let st = {};
-$('go').onclick = () => s.emit('admin:auth', $('pw').value, ok => { if (ok) { $('login').hidden = true; $('app').hidden = false; list(); } else $('err').textContent = 'Şifre yanlış.'; });
-function list() { s.emit('admin:list', 0, rows => $('list').innerHTML = rows.map(r => `<div class="row"><b>${r.code}</b> ${r.name || ''} <button data-del="${r.code}" style="background:#e4572e;color:#fff">Sil</button> ${r.wins.map(w => `<button data-c="${r.code}" data-k="${w.k}" class="${w.paid ? 'paid' : ''}">${K[w.k]} $${w.amount}: ${w.paid ? 'ödendi' : 'öde'}</button>`).join('')}</div>`).join('')); }
-s.on('state', x => { st = x; $('stat').textContent = `${x.status}: ${x.drawn.length}/90, ${x.count} kart, son sayı ${x.drawn.at(-1) || '-'}`; $('auto').textContent = x.auto ? 'Durdur' : 'Başlat'; if (!$('app').hidden) list(); });
-$('draw').onclick = () => s.emit('admin:draw');
-$('undo').onclick = () => s.emit('admin:undo');
-$('auto').onclick = () => s.emit('admin:auto', { on: !st.auto, sec: $('sec').value });
-$('new').onclick = () => confirm('Tüm kartlar silinecek. Ödemeler yapıldı mı?') && s.emit('admin:new', { c1: $('p1').value, c2: $('p2').value, t: $('p3').value });
-$('mk').onclick = () => s.emit('admin:cards', { n: $('n').value, name: $('nm').value }, c => $('out').textContent = c.join('   '));
-$('list').onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.del) { if (confirm('Bu kart silinsin mi?')) s.emit('admin:del', { code: b.dataset.del }); return; } if (b) { s.emit('admin:pay', { code: b.dataset.c, k: b.dataset.k }); setTimeout(list, 150); } };
+const s = io(), $ = i => document.getElementById(i), K = { c1: '1. çinko', c2: '2. çinko', t: 'Tombala' };
+let D = { users: [], round: { drawn: [] } }, sel = '', PWD = '';
+const M = n => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('tr-TR'), P = n => (n >= 0 ? '+' : '') + M(n), dt = t => new Date(t).toLocaleString('tr-TR');
+const hits = c => c.grid.flat().filter(n => n && c.drawn.includes(n)).length;
+const stats = u => u.cards.reduce((a, c) => { a.i += c.price; c.wins.forEach(w => w.paid ? a.o += w.amount : a.p += w.amount); return a; }, { i: 0, o: 0, p: 0 });
+const mini = c => `<table class="mini">${c.grid.map(r => '<tr>' + r.map(v => `<td class="${!v ? 'blank' : c.drawn.includes(v) ? 'hit' : ''}">${v || ''}</td>`).join('') + '</tr>').join('')}</table>`;
+const line = (c, big) => `<div class="row"><b>${c.code}</b> ${dt(c.t)} ${c.cur ? '' : '(eski tur)'} ${hits(c)}/15 ${c.wins.map(w => `<button data-c="${c.code}" data-k="${w.k}" class="${w.paid ? 'paid' : ''}">${K[w.k]} ${M(w.amount)}: ${w.paid ? 'ödendi' : 'öde'}</button>`).join('')}<button data-del="${c.code}" class="red">Sil</button>${big ? mini(c) : ''}</div>`;
+const auth = pw => s.emit('admin:auth', pw, ok => { if (ok) { PWD = pw; $('login').hidden = true; $('app').hidden = false; load(); } else $('err').textContent = 'Şifre yanlış.'; });
+const load = () => !$('app').hidden && s.emit('admin:data', 0, d => { D = d; render(); });
+function render() {
+  const r = D.round; $('stat').textContent = `${r.status}: ${r.drawn.length}/90, ${r.count} kart, son sayı ${r.drawn.at(-1) || '-'}`; $('auto').textContent = r.auto ? 'Durdur' : 'Başlat'; $('pr').placeholder = `Kart fiyatı (şu an ${M(D.price)})`;
+  const on = D.users.filter(u => u.online);
+  $('act').innerHTML = on.length ? on.map(u => `<div class="row"><b>${u.name}</b> <button data-sell="${u.key}">Kart aç (${M(D.price)})</button>${u.cards.filter(c => c.cur).map(c => line(c)).join('')}</div>`).join('') : 'Şu an aktif oyuncu yok.';
+  const q = $('q').value.toLowerCase();
+  $('ulist').innerHTML = D.users.filter(u => u.name.toLowerCase().includes(q)).map(u => `<button data-u="${u.key}" class="${u.key === sel ? '' : 'alt'}">${u.name}</button>`).join(' ');
+  const u = D.users.find(x => x.key === sel), a = u && stats(u);
+  $('det').innerHTML = u ? `<h3>${u.name}</h3><p>Kayıt: ${dt(u.since)}<br>Alınan ${M(a.i)}, ödenen ${M(a.o)}, bekleyen ödül ${M(a.p)}</p>${u.cards.map(c => line(c, 1)).join('') || 'Kart yok.'}<h3>Hareketler</h3>${u.log.map(l => `<div>${dt(l.t)} ${l.m}</div>`).reverse().join('')}` : '';
+  const T = { i: 0, o: 0, p: 0 };
+  $('fin').innerHTML = '<tr><th>Oyuncu<th>Alınan ödeme<th>Yapılan ödeme<th>Bekleyen ödül<th>Kâr / zarar</tr>' + D.users.filter(u => u.cards.length).map(u => { const a = stats(u); T.i += a.i; T.o += a.o; T.p += a.p; return `<tr><td>${u.name}<td>${M(a.i)}<td>${M(a.o)}<td>${M(a.p)}<td>${P(a.i - a.o)}</tr>`; }).join('') + `<tr class="tot"><td>Toplam<td>${M(T.i)}<td>${M(T.o)}<td>${M(T.p)}<td>${P(T.i - T.o)}</tr>`;
+}
+s.on('connect', () => PWD && auth(PWD)); s.on('state', load); s.on('ppl', load);
+$('go').onclick = () => auth($('pw').value); $('q').oninput = render;
+$('draw').onclick = () => s.emit('admin:draw'); $('undo').onclick = () => s.emit('admin:undo');
+$('auto').onclick = () => s.emit('admin:auto', { on: !D.round.auto, sec: $('sec').value });
+$('new').onclick = () => confirm('Yeni tur başlasın mı?') && s.emit('admin:new', { c1: $('p1').value, c2: $('p2').value, t: $('p3').value, price: $('pr').value });
+$('exp').onclick = () => s.emit('admin:export', 0, j => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([j])); a.download = 'lsbingo-yedek.json'; a.click(); });
+$('imp').onchange = e => e.target.files[0].text().then(t => s.emit('admin:import', t, ok => alert(ok ? 'Yedek yüklendi.' : 'Dosya okunamadı.')));
+document.onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.sell) s.emit('admin:sell', { user: d.sell }); else if (d.del) { if (confirm('Bu kart silinsin mi?')) s.emit('admin:del', { code: d.del }); }
+  else if (d.c) s.emit('admin:pay', { code: d.c, k: d.k }); else if (d.u) { sel = d.u; render(); }
+};
 </script></body></html>
