@@ -20,7 +20,7 @@ $('snd').onclick = () => {
   $('snd').textContent = m;
 };
 const grid = (g, drawn, cls) => `<table class="${cls || ''}">${g.map(r => '<tr>' + r.map(v => `<td class="${!v ? 'blank' : drawn.includes(v) ? 'hit' : ''}">${v || ''}</td>`).join('') + '</tr>').join('')}</table>`;
-const cardHTML = c => `<div class="panel"><h2>Masa ${money(c.price)}, kart ${c.n}</h2>${grid(c.grid, c.drawn)}` + c.wins.map(w => `<div class="win">${K[w.k]} kazandın: ${money(w.amount)}<br>${w.paid ? 'Ödendi' : 'Ödenmedi. Yetkiliye bildir.'}</div>`).join('') + '</div>';
+const cardHTML = c => `<div class="panel"><h2>Masa ${money(c.price)}, kart ${c.n}</h2>${grid(c.grid, c.drawn)}` + c.wins.map(w => `<div class="win">${K[w.k]} kazandın: ${money(w.amount)}<br>${w.paid ? 'Bakiyene işlendi' : 'Tur bitince bakiyene işlenecek'}</div>`).join('') + '</div>';
 const loadMine = () => s.emit('mine', 0, l => $('mine').innerHTML = $('mine2').innerHTML = l.map(cardHTML).join('') || '<p>Henüz kartın yok.</p>');
 const dk = c => `<div class="dk ${c.owner ? 'taken' : ''}"><b>Kart ${c.n}</b>${grid(c.grid, [], 'mini')}${c.owner ? `<small>${c.mine ? 'Senin kartın' : c.owner}</small>` : `<button data-pick="${c.n}">Bu kartı al</button>`}</div>`;
 function refresh() {
@@ -42,7 +42,16 @@ s.on('state', n => {
   $('ticker').textContent = t;
   if (inTable) refresh();
 });
-function enter(r) { try { localStorage.tk = r.token; } catch (e) {} $('who').textContent = r.name; show(inTable ? 'game' : 'lobby'); loadMine(); }
+const QS = { pending: 'bekliyor', ok: 'onaylandı', no: 'reddedildi' };
+const renderMe = m => {
+  if (!m) return; $('bal').textContent = $('bal2').textContent = 'Bakiye: ' + money(m.balance); $('bal').textContent = money(m.balance);
+  $('rq').innerHTML = m.reqs.map(q => `<div class="row">${q.type === 'dep' ? 'Yükleme' : 'Çekim'} ${money(q.amount)}: ${QS[q.status]}${q.type === 'dep' && q.status === 'ok' && q.final !== q.amount ? ` (${money(q.final)} işlendi)` : ''}</div>`).join('') || '<p>Talep yok.</p>';
+  $('tx').innerHTML = m.tx.map(x => `<div class="row">${new Date(x.t).toLocaleString('tr-TR')} ${x.amt >= 0 ? '+' : '-'}${money(Math.abs(x.amt))} ${x.note} (bakiye ${money(x.bal)})</div>`).join('') || '<p>Hareket yok.</p>';
+};
+s.on('me', renderMe); const loadMe = () => s.emit('me', 0, renderMe);
+$('dep').onclick = () => { const a = prompt('Yüklemek istediğin tutar ($)'); if (a) s.emit('dep', { amount: a }, r => alert(r.err || 'Talebin gönderildi. Yetkili onaylayınca bakiyene işlenir.')); };
+$('wd').onclick = () => { const a = prompt('Çekmek istediğin tutar ($). En fazla bakiyen kadar.'); if (a) s.emit('wd', { amount: a }, r => alert(r.err || 'Çekim talebin gönderildi. Tutar bakiyenden ayrıldı, yetkili onaylayınca ödenecek.')); };
+function enter(r) { try { localStorage.tk = r.token; } catch (e) {} $('who').textContent = r.name; show(inTable ? 'game' : 'lobby'); loadMine(); loadMe(); }
 const join = (id, sit) => {
   const prev = { st, inTable, sat };
   st = { id: 0, drawn: [], prizes: {}, win: { c1: [], c2: [], t: [] } }; inTable = true; sat = sit;
@@ -57,5 +66,5 @@ $('out').onclick = () => { try { s.emit('logout', localStorage.tk); localStorage
 document.onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.j) join(d.j, true); else if (d.w) join(d.w, false);
-  else if (d.pick && confirm(`Kart ${d.pick} alınsın mı? ${money(st.price)} ödemen gerekir.`)) s.emit('pick', +d.pick, r => r.err && alert(r.err));
+  else if (d.pick && confirm(`Kart ${d.pick} alınsın mı? ${money(st.price)} bakiyenden düşer.`)) s.emit('pick', +d.pick, r => r.err && alert(r.err));
 };
