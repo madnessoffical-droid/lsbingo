@@ -32,3 +32,5 @@ button.alt{background:var(--line);color:var(--ivory)}button.red{background:var(-
 .mini{max-width:420px}.mini td{height:26px;font-size:13px}.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #fin{border-spacing:0}#fin th,#fin td{padding:8px;text-align:right;height:auto;background:none;color:var(--ivory);border-radius:0;border-bottom:1px solid var(--line)}#fin th:first-child,#fin td:first-child{text-align:left}#fin .tot td{color:var(--gold);font-weight:900}
 @media(prefers-reduced-motion:reduce){#bingo{animation:none}}
+#deckg{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}.dk{background:#0d383d;border-radius:8px;padding:8px}.dk.taken{opacity:.5}
+.dk .mini{border-spacing:1px}.dk .mini td{height:16px;font-size:10px;padding:0;border-radius:2px}.dk button{width:100%;margin:6px 0 0}button:disabled{opacity:.4;cursor:not-allowed}

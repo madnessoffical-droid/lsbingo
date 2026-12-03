@@ -1,6 +1,7 @@
 const s = io(), $ = i => document.getElementById(i), K = { c1: '1. çinko', c2: '2. çinko', t: 'Tombala' };
-const money = n => '$' + (+n || 0).toLocaleString('tr-TR');
-let st = { id: 0, drawn: [], prizes: {}, win: { c1: [], c2: [], t: [] } }, me = null, snd = false, ac;
+const money = n => '$' + (+n || 0).toLocaleString('tr-TR'), show = v => ['land', 'auth', 'lobby', 'game'].forEach(x => $(x).hidden = x !== v);
+const ST = { waiting: 'bekliyor', running: 'oynanıyor', finished: 'bitti' };
+let st = { id: 0, drawn: [], prizes: {}, win: { c1: [], c2: [], t: [] } }, snd = false, ac, inTable = false, sat = false;
 for (let i = 1; i <= 90; i++) $('board').insertAdjacentHTML('beforeend', `<i>${i}</i>`);
 const ONES = ['', 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz'], TENS = ['', 'on', 'yirmi', 'otuz', 'kırk', 'elli', 'altmış', 'yetmiş', 'seksen', 'doksan'];
 const sayNum = n => TENS[Math.floor(n / 10)] + (n % 10 ? (n >= 10 ? ' ' : '') + ONES[n % 10] : '') + (n >= 10 ? '. ' + String(n).split('').map(d => ONES[+d] || 'sıfır').join(' ') : '');
@@ -18,32 +19,39 @@ $('snd').onclick = () => {
   if (snd) { m = 'Ses açık'; try { if (!speechSynthesis.getVoices().some(v => /^tr/i.test(v.lang))) m += ' (Türkçe ses yok)'; } catch (e) { m += ' (konuşma desteklenmiyor)'; } say('Ses açık'); }
   $('snd').textContent = m;
 };
+const grid = (g, drawn, cls) => `<table class="${cls || ''}">${g.map(r => '<tr>' + r.map(v => `<td class="${!v ? 'blank' : drawn.includes(v) ? 'hit' : ''}">${v || ''}</td>`).join('') + '</tr>').join('')}</table>`;
+const cardHTML = c => `<div class="panel"><h2>Masa ${money(c.price)}, kart ${c.n}</h2>${grid(c.grid, c.drawn)}` + c.wins.map(w => `<div class="win">${K[w.k]} kazandın: ${money(w.amount)}<br>${w.paid ? 'Ödendi' : 'Ödenmedi. Yetkiliye bildir.'}</div>`).join('') + '</div>';
+const loadMine = () => s.emit('mine', 0, l => $('mine').innerHTML = $('mine2').innerHTML = l.map(cardHTML).join('') || '<p>Henüz kartın yok.</p>');
+const dk = c => `<div class="dk ${c.owner ? 'taken' : ''}"><b>Kart ${c.n}</b>${grid(c.grid, [], 'mini')}${c.owner ? `<small>${c.mine ? 'Senin kartın' : c.owner}</small>` : `<button data-pick="${c.n}">Bu kartı al</button>`}</div>`;
+function refresh() {
+  s.emit('deck', 0, d => { const can = sat && d && st.status === 'waiting' && !d.some(c => c.mine); $('deck').hidden = !can; if (can) $('deck').innerHTML = `<h2>Kartını seç (${money(st.price)})</h2><div id="deckg">${d.map(dk).join('')}</div>`; });
+  loadMine();
+}
+s.on('lobby', L => $('tl').innerHTML = L.map(t => `<div class="panel row"><h2>Masa ${money(t.price)}</h2><span>${t.seats}/${t.max} oyuncu, ${t.picked}/24 kart alındı, ${ST[t.status]}</span><button data-j="${t.id}" ${t.status !== 'waiting' || t.seats >= t.max ? 'disabled' : ''}>Katıl</button><button data-w="${t.id}" class="alt">İzle</button></div>`).join(''));
 s.on('state', n => {
   const old = st, last = n.drawn[n.drawn.length - 1], same = n.id === old.id; st = n;
+  if (!same && old.id && sat) { inTable = sat = false; show('lobby'); loadMine(); return; }
   $('ball').textContent = last || '—';
   if (same && n.drawn.length > old.drawn.length) { $('ball').classList.remove('pop'); void $('ball').offsetWidth; $('ball').classList.add('pop'); say(sayNum(last)); }
   $('hist').innerHTML = n.drawn.slice(-9, -1).reverse().map(x => `<b>${x}</b>`).join('');
   document.querySelectorAll('#board i').forEach((e, i) => e.className = n.drawn.includes(i + 1) ? (i + 1 === last ? 'last' : 'on') : '');
   $('prizes').innerHTML = Object.keys(K).map(k => `<div><small>${K[k]}</small><strong>${money(n.prizes[k])}</strong><em>${n.win[k].length ? n.win[k].join(', ') : 'Henüz yok'}</em></div>`).join('');
-  $('stat').textContent = `${n.drawn.length}/90 çekildi, ${n.count} kart`;
-  let t = n.status === 'waiting' ? 'Tur başlamak üzere.' : n.status === 'finished' ? (n.win.t.length ? 'Tombala! Tur bitti.' : 'Tur bitti. Tombala çıkmadı.') : `${last} geldi.`;
+  $('stat').textContent = `Masa ${money(n.price)}: ${n.drawn.length}/90 çekildi, ${n.count}/24 kart`;
+  let t = n.status === 'waiting' ? 'Kartlar seçiliyor.' : n.status === 'finished' ? 'Tombala! Tur bitti.' : `${last} geldi.`;
   for (const k in K) if (n.win[k].length && !old.win[k].length && same) { t = `${K[k]}: ${n.win[k].join(', ')}!`; say(t); }
   $('ticker').textContent = t;
-  refresh();
+  if (inTable) refresh();
 });
-let codes = []; try { codes = JSON.parse(localStorage.cd || '[]'); } catch (e) {}
-function refresh() {
-  if (!codes.length) return;
-  s.emit('mine', codes, list => $('mine').innerHTML = list.map(c => `<div class="panel"><h2>${c.code}</h2><table>${c.grid.map(row => '<tr>' + row.map(v => `<td class="${!v ? 'blank' : c.drawn.includes(v) ? 'hit' : ''}">${v || ''}</td>`).join('') + '</tr>').join('')}</table>` +
-    c.wins.map(w => `<div class="win">${K[w.k]} kazandın: ${money(w.amount)}<br>${w.paid ? 'Ödendi' : 'Ödenmedi. Yetkiliye bildir.'}</div>`).join('') + '</div>').join(''));
-}
-function enter(r) { try { localStorage.tk = r.token; } catch (e) {} $('land').hidden = $('auth').hidden = true; $('game').hidden = false; $('who').textContent = r.name; refresh(); }
-$('bingo').onclick = () => { $('land').hidden = true; $('auth').hidden = false; };
+function enter(r) { try { localStorage.tk = r.token; } catch (e) {} $('who').textContent = r.name; show(inTable ? 'game' : 'lobby'); loadMine(); }
+const join = (id, sit) => s.emit('join', { id, sit }, r => { if (r.err) return alert(r.err); st = { id: 0, drawn: [], prizes: {}, win: { c1: [], c2: [], t: [] } }; inTable = true; sat = sit; show('game'); });
+$('bingo').onclick = () => show('auth');
 $('af').onsubmit = e => e.preventDefault();
 document.querySelectorAll('#af button').forEach(b => b.onclick = () => s.emit(b.dataset.m, { name: $('an').value, pw: $('ap').value }, r => r.err ? $('am').textContent = r.err : enter(r)));
-s.on('connect', () => { let t; try { t = localStorage.tk; } catch (e) {} if (t) s.emit('resume', t, r => r.ok ? enter({ name: r.name, token: t }) : !$('game').hidden && location.reload()); });
-$('f').onsubmit = e => {
-  e.preventDefault(); const c = $('code').value.trim().toUpperCase();
-  s.emit('addcard', c, r => { if (r.err) return $('msg').textContent = r.err; $('msg').textContent = ''; if (!codes.includes(c)) codes.push(c); try { localStorage.cd = JSON.stringify(codes); } catch (e) {} $('code').value = ''; refresh(); });
+s.on('connect', () => { let t; try { t = localStorage.tk; } catch (e) {} if (t) s.emit('resume', t, r => r.ok ? enter({ name: r.name, token: t }) : !$('lobby').hidden && location.reload()); });
+$('back').onclick = () => { s.emit('leave'); inTable = sat = false; show('lobby'); loadMine(); };
+$('out').onclick = () => { try { s.emit('logout', localStorage.tk); localStorage.removeItem('tk'); } catch (e) {} location.reload(); };
+document.onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.j) join(d.j, true); else if (d.w) join(d.w, false);
+  else if (d.pick && confirm(`Kart ${d.pick} alınsın mı? ${money(st.price)} ödemen gerekir.`)) s.emit('pick', +d.pick, r => r.err && alert(r.err));
 };
-$('out').onclick = () => { try { s.emit('logout', localStorage.tk); localStorage.removeItem('tk'); localStorage.removeItem('cd'); } catch (e) {} location.reload(); };

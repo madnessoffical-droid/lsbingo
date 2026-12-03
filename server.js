@@ -5,11 +5,10 @@ const PW = process.env.ADMIN_PASSWORD || 'admin123', LBL = { c1: '1. çinko', c2
 app.get('/health', (_, r) => r.send('ok'));
 
 const rnd = n => Math.floor(Math.random() * n);
-let users = new Map(), cards = new Map(), rounds = new Map(), logs = {}, price = 1000, odds = { c1: 30, c2: 20, t: 10 }, auto = null, quiet = false;
+let users = new Map(), cards = new Map(), rounds = new Map(), logs = {}, pool = 100, quiet = false, rseq = Date.now();
 const tokens = new Map();
-const mkRound = (p = {}) => { const r = { id: Date.now(), status: 'waiting', drawn: [], prizes: { c1: +p.c1 || 0, c2: +p.c2 || 0, t: +p.t || 0 }, win: { c1: [], c2: [], t: [] }, order: null }; rounds.set(r.id, r); return r; };
-let round = mkRound();
-const stopAuto = () => { clearInterval(auto); auto = null; };
+const TB = [{ id: 't1', price: 1000, max: 15 }, { id: 't5', price: 5000, max: 10 }, { id: 't10', price: 10000, max: 5 }].map(t => ({ ...t, seats: new Set(), auto: null, round: null }));
+const stopAuto = t => { clearInterval(t.auto); t.auto = null; };
 const log = (u, m) => { (logs[u] = logs[u] || []).push({ t: Date.now(), m }); };
 const hash = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
 
@@ -23,77 +22,72 @@ function makeGrid() {
     if (!sums.every(s => s === 5)) continue;
     const grid = [0, 1, 2].map(() => Array(9).fill(0));
     rowsOf.forEach((rs, c) => {
-      const start = c === 0 ? 1 : c * 10, pool = Array.from({ length: c === 0 ? 9 : c === 8 ? 11 : 10 }, (_, i) => start + i);
-      const nums = rs.map(() => pool.splice(rnd(pool.length), 1)[0]).sort((a, b) => a - b);
+      const start = c === 0 ? 1 : c * 10, pl = Array.from({ length: c === 0 ? 9 : c === 8 ? 11 : 10 }, (_, i) => start + i);
+      const nums = rs.map(() => pl.splice(rnd(pl.length), 1)[0]).sort((a, b) => a - b);
       rs.forEach((r, i) => grid[r][c] = nums[i]);
     });
     return grid;
   }
 }
 const newCode = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c; do c = 'T-' + Array.from({ length: 6 }, () => a[rnd(a.length)]).join(''); while (cards.has(c)); return c; };
+// Her turda masaya 24 yeni kart konur. Alınmayan kartlar "kasa kartı" olarak oyunda kalır.
+function newRound(t) {
+  const r = { id: ++rseq, table: t.id, status: 'waiting', drawn: [], prizes: null, win: { c1: [], c2: [], t: [] }, deck: [] };
+  for (let n = 1; n <= 24; n++) { const code = newCode(); cards.set(code, { code, n, owner: null, round: r.id, t: 0, price: t.price, grid: makeGrid(), paid: {} }); r.deck.push(code); }
+  rounds.set(r.id, r); stopAuto(t); t.seats.clear(); t.round = r;
+}
+TB.forEach(t => newRound(t));
+
+const pickedCount = r => r.deck.filter(c => cards.get(c).owner).length;
+const prz = r => {
+  if (r.prizes) return r.prizes;
+  const pot = r.deck.map(c => cards.get(c)).filter(c => c.owner).reduce((a, c) => a + c.price, 0) * pool / 100;
+  return { c1: Math.floor(pot * .2), c2: Math.floor(pot * .3), t: Math.floor(pot * .5) };
+};
 const rowsDone = (c, r) => c.grid.filter(row => row.filter(Boolean).every(n => r.drawn.includes(n))).length;
-const winsOf = c => { const r = rounds.get(c.round); return ['c1', 'c2', 't'].filter(k => r.win[k].includes(c.code)).map(k => ({ k, amount: r.prizes[k], paid: !!c.paid[k] })); };
-
-const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const num = (v, d) => (v === '' || v == null || isNaN(+v) ? d : +v);
-const setCfg = p => { price = num(p.price, price) || price; const c1 = Math.min(100, num(p.o1, odds.c1)), c2 = Math.min(c1, num(p.o2, odds.c2)); odds = { c1, c2, t: Math.min(c2, num(p.o3, odds.t)) }; };
-const tierOf = () => { const x = Math.random() * 100; return x < odds.t ? 3 : x < odds.c2 ? 2 : x < odds.c1 ? 1 : 0; };
-
-// Her kartın şansı satışta belirlenir (0: kazanmaz, 1: 1. çinko, 2: 2. çinko, 3: tombala).
-// Çekiliş sırası ilk sayıda kartlara göre hazırlanır: kazanacak kartların satırları tamamlanır, diğerlerinin satırları bir sayıyla eksik bırakılır.
-function plan() {
-  const cs = [...cards.values()].filter(c => c.round === round.id), R = new Set(), B = new Set(), blk = [];
-  for (const c of cs) {
-    const rows = shuffle([0, 1, 2]), t = c.tier | 0;
-    rows.slice(0, t).forEach(r => c.grid[r].forEach(n => n && R.add(n)));
-    rows.slice(t).forEach(r => blk.push(c.grid[r].filter(Boolean)));
+const winsOf = c => { const r = rounds.get(c.round); return ['c1', 'c2', 't'].filter(k => r.win[k].includes(c.code)).map(k => ({ k, amount: Math.floor(prz(r)[k] / r.win[k].length), paid: !!c.paid[k] })); };
+function checkWins(r) {
+  const live = r.deck.map(c => cards.get(c));
+  for (const [k, min] of [['c1', 1], ['c2', 2], ['t', 3]]) {
+    if (r.win[k].length) continue;
+    const w = live.filter(c => rowsDone(c, r) >= min);
+    if (w.length) { r.win[k] = w.map(c => c.code); if (!quiet) w.forEach(c => c.owner && log(c.owner, `${LBL[k]} kazandı (masa $${c.price}, kart ${c.n})`)); }
   }
-  for (const row of blk) {
-    if (row.some(n => B.has(n))) continue;
-    const ok = row.filter(n => !R.has(n)); if (ok.length) B.add(ok[rnd(ok.length)]);
-  }
-  const pool = Array.from({ length: 90 }, (_, i) => i + 1).filter(n => !B.has(n));
-  let perm, end, tries = 0;
-  do { perm = shuffle(pool.slice()); end = R.size ? Math.max(...[...R].map(n => perm.indexOf(n))) + 1 : 40 + rnd(26); } while (end < 40 && tries++ < 300);
-  return perm.slice(0, end);
+  if (r.win.t.length) r.status = 'finished';
 }
-function checkWins() {
-  for (const c of cards.values()) {
-    if (c.round !== round.id) continue;
-    const n = rowsDone(c, round);
-    [['c1', 1], ['c2', 2], ['t', 3]].forEach(([k, min]) => {
-      if (n >= min && !round.win[k].includes(c.code)) { round.win[k].push(c.code); if (!quiet) log(c.owner, `${LBL[k]} kazandı (${c.code})`); }
-    });
-  }
+function replay(t, list) {
+  const r = t.round; quiet = true; r.drawn = []; r.win = { c1: [], c2: [], t: [] }; r.status = list.length ? 'running' : 'waiting';
+  if (!list.length) r.prizes = null;
+  for (const n of list) { r.drawn.push(n); checkWins(r); }
+  quiet = false; if (r.status === 'finished') stopAuto(t);
 }
-function replay(list) {
-  quiet = true; round.drawn = []; round.win = { c1: [], c2: [], t: [] }; round.status = list.length ? 'running' : 'waiting';
-  if (!list.length) round.order = null;
-  for (const n of list) { round.drawn.push(n); checkWins(); }
-  quiet = false;
-  if (round.order && round.drawn.length >= round.order.length) { round.status = 'finished'; stopAuto(); }
+function draw(t) {
+  const r = t.round; if (r.status === 'finished') return;
+  if (!r.drawn.length) r.prizes = prz(r);
+  const left = Array.from({ length: 90 }, (_, i) => i + 1).filter(n => !r.drawn.includes(n));
+  r.status = 'running'; r.drawn.push(left[rnd(left.length)]); checkWins(r);
+  if (r.status === 'finished') stopAuto(t);
+  emitT(t);
 }
-function draw() {
-  if (round.status === 'finished') return;
-  if (!round.order) round.order = plan();
-  round.status = 'running'; round.drawn.push(round.order[round.drawn.length]); checkWins();
-  if (round.drawn.length >= round.order.length) { round.status = 'finished'; stopAuto(); }
-  io.emit('state', pub());
-}
-const nameOf = code => { const c = cards.get(code), u = c && users.get(c.owner); return u ? u.name : '…'; };
-const pub = () => ({ id: round.id, status: round.status, drawn: round.drawn, prizes: round.prizes, auto: !!auto,
-  count: [...cards.values()].filter(c => c.round === round.id).length,
-  win: Object.fromEntries(Object.entries(round.win).map(([k, v]) => [k, v.map(nameOf)])) });
+const nm = code => { const c = cards.get(code), u = c && c.owner && users.get(c.owner); return u ? u.name : `Kasa (kart ${c ? c.n : '?'})`; };
+const pubT = t => { const r = t.round; return { id: r.id, price: t.price, status: r.status, drawn: r.drawn, prizes: prz(r), auto: !!t.auto, count: pickedCount(r), seats: t.seats.size, max: t.max, win: Object.fromEntries(Object.entries(r.win).map(([k, v]) => [k, v.map(nm)])) }; };
+const lobby = () => TB.map(t => ({ id: t.id, price: t.price, max: t.max, seats: t.seats.size, picked: pickedCount(t.round), status: t.round.status }));
+const push = () => { io.emit('lobby', lobby()); io.emit('ppl'); };
+const emitT = t => { io.to('t:' + t.id).emit('state', pubT(t)); push(); };
+const picked = (t, u) => t.round.deck.some(c => cards.get(c).owner === u);
+const unseat = s => { const t = TB.find(x => x.id === s.tid); if (t && s.user && !picked(t, s.user)) t.seats.delete(s.user); };
+const tbl = s => s.tid && s.rooms.has('t:' + s.tid) ? TB.find(x => x.id === s.tid) : null;
 const adminData = () => {
   const on = new Set([...io.sockets.sockets.values()].map(x => x.user).filter(Boolean));
-  return { price, odds, round: pub(), users: [...users.values()].map(u => ({ key: u.key, name: u.name, since: u.t, online: on.has(u.key), log: (logs[u.key] || []).slice(-40),
-    cards: [...cards.values()].filter(c => c.owner === u.key).map(c => ({ code: c.code, t: c.t, price: c.price, cur: c.round === round.id, grid: c.grid, drawn: rounds.get(c.round).drawn, wins: winsOf(c) })) })) };
+  return { pool, tables: TB.map(t => ({ ...pubT(t), tid: t.id, players: [...t.seats].map(u => { const c = t.round.deck.map(k => cards.get(k)).find(c => c.owner === u); return { name: users.get(u).name, n: c ? c.n : 0, code: c ? c.code : '', wins: c ? winsOf(c) : [] }; }) })),
+    users: [...users.values()].map(u => ({ key: u.key, name: u.name, since: u.t, online: on.has(u.key), log: (logs[u.key] || []).slice(-40),
+      cards: [...cards.values()].filter(c => c.owner === u.key).map(c => ({ code: c.code, n: c.n, t: c.t, price: c.price, cur: TB.some(t => t.round.id === c.round), grid: c.grid, drawn: rounds.get(c.round).drawn, wins: winsOf(c) })) })) };
 };
 const NAME = /^[\p{L}\p{N} '._-]{3,30}$/u;
 
 io.on('connection', s => {
-  s.fails = 0; s.lock = 0; s.emit('state', pub());
-  const sess = u => { const tk = crypto.randomBytes(16).toString('hex'); tokens.set(tk, u.key); s.user = u.key; io.emit('ppl'); return { name: u.name, token: tk }; };
+  s.fails = 0; s.lock = 0; s.emit('lobby', lobby());
+  const sess = u => { const tk = crypto.randomBytes(16).toString('hex'); tokens.set(tk, u.key); s.user = u.key; push(); return { name: u.name, token: tk }; };
   s.on('register', ({ name, pw } = {}, cb) => {
     name = String(name || '').trim(); pw = String(pw || '');
     if (!NAME.test(name)) return cb({ err: 'Karakter adı 3-30 karakter olmalı.' });
@@ -109,44 +103,52 @@ io.on('connection', s => {
     if (!u || u.hash !== hash(String(pw || ''), u.salt)) { if (++s.fails >= 5) { s.lock = Date.now() + 30000; s.fails = 0; } return cb({ err: 'Ad veya şifre hatalı.' }); }
     s.fails = 0; log(u.key, 'Giriş yaptı'); cb(sess(u));
   });
-  s.on('resume', (tk, cb) => { const u = users.get(tokens.get(tk)); if (!u) return cb({ ok: false }); s.user = u.key; io.emit('ppl'); cb({ ok: true, name: u.name }); });
-  s.on('logout', tk => { tokens.delete(tk); s.user = null; io.emit('ppl'); });
-  s.on('disconnect', () => io.emit('ppl'));
-  s.on('addcard', (code, cb) => {
-    if (!s.user) return cb({ err: 'Önce giriş yap.' });
-    if (Date.now() < s.lock) return cb({ err: 'Ekran kilitli. 30 saniye bekle.' });
-    const c = cards.get(String(code || '').trim().toUpperCase());
-    if (!c || c.owner !== s.user) { if (++s.fails >= 5) { s.lock = Date.now() + 30000; s.fails = 0; } return cb({ err: 'Kod hatalı ya da sana ait değil.' }); }
-    s.fails = 0; cb({ ok: 1 });
+  s.on('resume', (tk, cb) => { const u = users.get(tokens.get(tk)); if (!u) return cb({ ok: false }); s.user = u.key; push(); cb({ ok: true, name: u.name }); });
+  s.on('logout', tk => { tokens.delete(tk); unseat(s); s.user = undefined; push(); });
+  s.on('disconnect', () => { unseat(s); push(); });
+  s.on('join', ({ id, sit } = {}, cb) => {
+    const t = TB.find(x => x.id === id);
+    if (!s.user) return cb({ err: 'Önce giriş yap.' }); if (!t) return cb({ err: 'Masa bulunamadı.' });
+    unseat(s); TB.forEach(x => s.leave('t:' + x.id));
+    if (sit) {
+      if (t.round.status !== 'waiting') return cb({ err: 'Tur başladı. İzleyebilirsin.' });
+      if (!t.seats.has(s.user) && t.seats.size >= t.max) return cb({ err: 'Masa dolu.' });
+      t.seats.add(s.user); log(s.user, `Masaya katıldı ($${t.price})`);
+    }
+    s.tid = id; s.join('t:' + id); s.emit('state', pubT(t)); push(); cb({ ok: 1 });
   });
-  s.on('mine', (codes, cb) => cb((Array.isArray(codes) ? codes : []).slice(0, 30).map(c => cards.get(String(c).toUpperCase())).filter(c => c && c.owner === s.user)
-    .map(c => ({ code: c.code, grid: c.grid, drawn: rounds.get(c.round).drawn, wins: winsOf(c) }))));
+  s.on('leave', () => { unseat(s); TB.forEach(x => s.leave('t:' + x.id)); s.tid = undefined; push(); });
+  s.on('deck', (_, cb) => {
+    const t = tbl(s); if (!t) return cb(null);
+    cb(t.round.deck.map(k => { const c = cards.get(k), u = c.owner && users.get(c.owner); return { n: c.n, grid: c.grid, owner: u ? u.name : '', mine: !!s.user && c.owner === s.user }; }));
+  });
+  s.on('pick', (n, cb) => {
+    const t = tbl(s); if (!t || !t.seats.has(s.user)) return cb({ err: 'Önce masaya katıl.' });
+    if (t.round.status !== 'waiting') return cb({ err: 'Tur başladı.' });
+    if (picked(t, s.user)) return cb({ err: 'Zaten bir kart aldın.' });
+    const c = cards.get(t.round.deck[(+n || 0) - 1]); if (!c || c.owner) return cb({ err: 'Bu kart alınmış.' });
+    c.owner = s.user; c.t = Date.now(); log(s.user, `Kart ${c.n} aldı (masa $${t.price})`); emitT(t); cb({ ok: 1 });
+  });
+  s.on('mine', (_, cb) => cb(!s.user ? [] : [...cards.values()].filter(c => c.owner === s.user).sort((a, b) => b.t - a.t).slice(0, 6)
+    .map(c => ({ n: c.n, price: c.price, grid: c.grid, drawn: rounds.get(c.round).drawn, wins: winsOf(c) }))));
 
   s.on('admin:auth', (pw, cb) => { s.admin = pw === PW; cb(s.admin); });
   const adm = (ev, fn) => s.on(ev, (d, cb) => s.admin && fn(d || {}, cb || (() => {})));
+  const T = id => TB.find(x => x.id === id);
   adm('admin:data', (_, cb) => cb(adminData()));
-  adm('admin:draw', () => draw());
-  adm('admin:undo', () => { replay(round.drawn.slice(0, -1)); io.emit('state', pub()); });
-  adm('admin:auto', ({ on, sec }) => { stopAuto(); if (on) auto = setInterval(draw, Math.max(3, +sec || 8) * 1000); io.emit('state', pub()); });
-  adm('admin:new', p => { stopAuto(); setCfg(p); round = mkRound(p); io.emit('state', pub()); });
-  adm('admin:prizes', (p, cb) => {
-    if (round.status !== 'waiting') return cb({ err: 'Tur başladıktan sonra ayarlar değişmez.' });
-    setCfg(p); round.prizes = { c1: +p.c1 || 0, c2: +p.c2 || 0, t: +p.t || 0 }; io.emit('state', pub()); cb({ ok: 1 });
-  });
-  adm('admin:sell', ({ user }, cb) => {
-    const u = users.get(user); if (!u) return cb({ err: 'Oyuncu bulunamadı.' });
-    if (round.status !== 'waiting') return cb({ err: 'Tur başladı. Kart satmak için yeni tur başlat.' });
-    const code = newCode(); cards.set(code, { code, owner: u.key, round: round.id, t: Date.now(), price, tier: tierOf(), grid: makeGrid(), paid: {} });
-    log(u.key, `Kart aldı ${code} ($${price})`); io.emit('state', pub()); cb({ ok: 1 });
-  });
-  adm('admin:pay', ({ code, k }) => { const c = cards.get(code); if (!c) return; c.paid[k] = !c.paid[k]; log(c.owner, `${LBL[k]} ödemesi ${c.paid[k] ? 'yapıldı' : 'geri alındı'} (${code})`); io.emit('state', pub()); });
-  adm('admin:del', ({ code }) => { const c = cards.get(code); if (!c) return; log(c.owner, `Kart silindi (${code})`); cards.delete(code); replay(round.drawn.slice()); io.emit('state', pub()); });
-  adm('admin:export', (_, cb) => cb(JSON.stringify({ users: [...users.values()], cards: [...cards.values()], rounds: [...rounds.values()], logs, price, odds, cur: round.id })));
+  adm('admin:draw', ({ t }) => T(t) && draw(T(t)));
+  adm('admin:undo', ({ t }) => { const x = T(t); if (x) { replay(x, x.round.drawn.slice(0, -1)); emitT(x); } });
+  adm('admin:auto', ({ t, on, sec }) => { const x = T(t); if (!x) return; stopAuto(x); if (on) x.auto = setInterval(() => draw(x), Math.max(3, +sec || 8) * 1000); emitT(x); });
+  adm('admin:new', ({ t }) => { const x = T(t); if (x) { newRound(x); emitT(x); } });
+  adm('admin:cfg', p => { const v = +p.pool; if (p.pool !== '' && v >= 0 && v <= 300) pool = v; TB.forEach(emitT); });
+  adm('admin:pay', ({ code, k }) => { const c = cards.get(code); if (!c) return; c.paid[k] = !c.paid[k]; log(c.owner, `${LBL[k]} ödemesi ${c.paid[k] ? 'yapıldı' : 'geri alındı'} (kart ${c.n})`); push(); TB.forEach(emitT); });
+  adm('admin:export', (_, cb) => cb(JSON.stringify({ users: [...users.values()], cards: [...cards.values()], rounds: [...rounds.values()], logs, pool, cur: Object.fromEntries(TB.map(t => [t.id, t.round.id])) })));
   adm('admin:import', (txt, cb) => {
     try {
       const d = JSON.parse(txt);
       users = new Map(d.users.map(u => [u.key, u])); cards = new Map(d.cards.map(c => [c.code, c])); rounds = new Map(d.rounds.map(r => [r.id, r]));
-      logs = d.logs || {}; price = d.price || 1000; odds = d.odds || odds; round = rounds.get(d.cur) || mkRound(); stopAuto(); io.emit('state', pub()); cb(true);
+      logs = d.logs || {}; pool = d.pool || 100; TB.forEach(t => { t.round = rounds.get((d.cur || {})[t.id]); if (!t.round) newRound(t); stopAuto(t); t.seats.clear(); });
+      TB.forEach(emitT); cb(true);
     } catch (e) { cb(false); }
   });
 });

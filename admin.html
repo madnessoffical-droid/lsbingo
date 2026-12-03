@@ -3,51 +3,44 @@
 <main class="adm">
 <section id="login" class="panel"><input id="pw" type="password" placeholder="Şifre"><button id="go">Giriş yap</button><p id="err"></p></section>
 <div id="app" hidden>
-<section class="panel"><h2 id="stat">…</h2><button id="draw" class="big">Sayı çek</button><button id="undo" class="alt">Son sayıyı geri al</button>
-<label>Otomatik çekim: <input id="sec" type="number" value="8" min="3"> saniye</label><button id="auto">Başlat</button></section>
-<section class="panel"><h2>Tur ayarları</h2><p id="cur"></p>
-<input id="p1" type="number" placeholder="1. çinko ödülü"><input id="p2" type="number" placeholder="2. çinko ödülü"><input id="p3" type="number" placeholder="Tombala ödülü"><input id="pr" type="number" placeholder="Kart fiyatı">
-<p><label>Bir kartın şansı (%): 1. çinko <input id="o1" type="number" value="30" min="0" max="100"></label> <label>2. çinko <input id="o2" type="number" value="20" min="0" max="100"></label> <label>Tombala <input id="o3" type="number" value="10" min="0" max="100"></label></p>
-<button id="save">Bu turun ayarlarını kaydet</button><button id="new" class="alt">Yeni turu başlat</button>
-<p><small>Kaydet sadece tur başlamadan önce çalışır. Şans, kart satılırken uygulanır. Yeni tur eski turun kartlarını arşive alır, silmez.</small></p></section>
-<section class="panel"><h2>Aktif oyuncular</h2><div id="act"></div></section>
+<section class="panel"><h2>Ayarlar</h2><label>Ödül havuzu: toplanan paranın % <input id="pool" type="number" value="100" min="0" max="300"></label><button id="cfg">Kaydet</button> <label>Otomatik çekim <input id="sec" type="number" value="8" min="3"> sn</label>
+<p><small>Ödüller havuzdan paylaşılır: 1. çinko %20, 2. çinko %30, tombala %50. Boş (kasa) kart kazanırsa ödül kasada kalır.</small></p></section>
+<div id="tabs"></div>
 <section class="panel"><h2>Oyuncu inceleme</h2><input id="q" placeholder="Oyuncu ara"><div id="ulist"></div><div id="det"></div></section>
 <section class="panel"><h2>Mali tablo</h2><table id="fin"></table></section>
 <section class="panel"><h2>Yedek</h2><button id="exp">Yedeği indir</button><label class="btnlike">Yedek yükle<input id="imp" type="file" accept=".json" hidden></label><p><small>Site uyuyunca ya da güncellenince veriler silinir. Oyundan sonra yedeği indir.</small></p></section>
 </div></main>
 <script src="/socket.io/socket.io.js"></script><script>
-const s = io(), $ = i => document.getElementById(i), K = { c1: '1. çinko', c2: '2. çinko', t: 'Tombala' };
-let D = { users: [], round: { drawn: [] } }, sel = '', PWD = '';
+const s = io(), $ = i => document.getElementById(i), K = { c1: '1. çinko', c2: '2. çinko', t: 'Tombala' }, ST = { waiting: 'bekliyor', running: 'oynanıyor', finished: 'bitti' };
+let D = { tables: [], users: [] }, sel = '', PWD = '';
 const M = n => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('tr-TR'), P = n => (n >= 0 ? '+' : '') + M(n), dt = t => new Date(t).toLocaleString('tr-TR');
 const hits = c => c.grid.flat().filter(n => n && c.drawn.includes(n)).length;
 const stats = u => u.cards.reduce((a, c) => { a.i += c.price; c.wins.forEach(w => w.paid ? a.o += w.amount : a.p += w.amount); return a; }, { i: 0, o: 0, p: 0 });
 const mini = c => `<table class="mini">${c.grid.map(r => '<tr>' + r.map(v => `<td class="${!v ? 'blank' : c.drawn.includes(v) ? 'hit' : ''}">${v || ''}</td>`).join('') + '</tr>').join('')}</table>`;
-const line = (c, big) => `<div class="row"><b>${c.code}</b> ${dt(c.t)} ${c.cur ? '' : '(eski tur)'} ${hits(c)}/15 ${c.wins.map(w => `<button data-c="${c.code}" data-k="${w.k}" class="${w.paid ? 'paid' : ''}">${K[w.k]} ${M(w.amount)}: ${w.paid ? 'ödendi' : 'öde'}</button>`).join('')}<button data-del="${c.code}" class="red">Sil</button>${big ? mini(c) : ''}</div>`;
+const pay = (code, w) => `<button data-c="${code}" data-k="${w.k}" class="${w.paid ? 'paid' : ''}">${K[w.k]} ${M(w.amount)}: ${w.paid ? 'ödendi' : 'öde'}</button>`;
+const line = (c, big) => `<div class="row"><b>Masa ${M(c.price)}, kart ${c.n}</b> ${dt(c.t)} ${c.cur ? '' : '(eski tur)'} ${hits(c)}/15 ${c.wins.map(w => pay(c.code, w)).join('')}${big ? mini(c) : ''}</div>`;
 const auth = pw => s.emit('admin:auth', pw, ok => { if (ok) { PWD = pw; $('login').hidden = true; $('app').hidden = false; load(); } else $('err').textContent = 'Şifre yanlış.'; });
 const load = () => !$('app').hidden && s.emit('admin:data', 0, d => { D = d; render(); });
 function render() {
-  const r = D.round; $('stat').textContent = `${r.status}: ${r.drawn.length}/90, ${r.count} kart, son sayı ${r.drawn.at(-1) || '-'}`; $('auto').textContent = r.auto ? 'Durdur' : 'Başlat'; $('cur').textContent = `Bu turun ödülleri: 1. çinko ${M(r.prizes.c1)}, 2. çinko ${M(r.prizes.c2)}, tombala ${M(r.prizes.t)}. Kart fiyatı ${M(D.price)}. Kart şansı: %${D.odds.c1} / %${D.odds.c2} / %${D.odds.t}.`;
-  const on = D.users.filter(u => u.online);
-  $('act').innerHTML = on.length ? on.map(u => `<div class="row"><b>${u.name}</b> <button data-sell="${u.key}">Kart aç (${M(D.price)})</button>${u.cards.filter(c => c.cur).map(c => line(c)).join('')}</div>`).join('') : 'Şu an aktif oyuncu yok.';
+  $('tabs').innerHTML = D.tables.map(t => `<section class="panel"><h2>Masa ${M(t.price)}: ${ST[t.status]}</h2><p>${t.seats}/${t.max} oyuncu, ${t.count}/24 kart alındı, çekilen ${t.drawn.length}/90, son sayı ${t.drawn.at(-1) || '-'}<br>Ödüller: 1. çinko ${M(t.prizes.c1)}, 2. çinko ${M(t.prizes.c2)}, tombala ${M(t.prizes.t)}</p>
+<button data-a="draw" data-t="${t.tid}" class="big">Sayı çek</button><button data-a="undo" data-t="${t.tid}" class="alt">Geri al</button><button data-a="auto" data-t="${t.tid}" class="alt">${t.auto ? 'Otomatiği durdur' : 'Otomatik çekim'}</button><button data-a="new" data-t="${t.tid}" class="red">Yeni tur</button>
+${['c1', 'c2', 't'].map(k => t.win[k].length ? `<div><b>${K[k]}:</b> ${t.win[k].join(', ')}</div>` : '').join('')}
+${t.players.map(p => `<div class="row"><b>${p.name}</b> ${p.n ? 'Kart ' + p.n : 'kart seçmedi'} ${p.wins.map(w => pay(p.code, w)).join('')}</div>`).join('') || '<p>Masada oyuncu yok.</p>'}</section>`).join('');
   const q = $('q').value.toLowerCase();
-  $('ulist').innerHTML = D.users.filter(u => u.name.toLowerCase().includes(q)).map(u => `<button data-u="${u.key}" class="${u.key === sel ? '' : 'alt'}">${u.name}</button>`).join(' ');
+  $('ulist').innerHTML = D.users.filter(u => u.name.toLowerCase().includes(q)).map(u => `<button data-u="${u.key}" class="${u.key === sel ? '' : 'alt'}">${u.name}${u.online ? ' (çevrimiçi)' : ''}</button>`).join(' ');
   const u = D.users.find(x => x.key === sel), a = u && stats(u);
   $('det').innerHTML = u ? `<h3>${u.name}</h3><p>Kayıt: ${dt(u.since)}<br>Alınan ${M(a.i)}, ödenen ${M(a.o)}, bekleyen ödül ${M(a.p)}</p>${u.cards.map(c => line(c, 1)).join('') || 'Kart yok.'}<h3>Hareketler</h3>${u.log.map(l => `<div>${dt(l.t)} ${l.m}</div>`).reverse().join('')}` : '';
   const T = { i: 0, o: 0, p: 0 };
   $('fin').innerHTML = '<tr><th>Oyuncu<th>Alınan ödeme<th>Yapılan ödeme<th>Bekleyen ödül<th>Kâr / zarar</tr>' + D.users.filter(u => u.cards.length).map(u => { const a = stats(u); T.i += a.i; T.o += a.o; T.p += a.p; return `<tr><td>${u.name}<td>${M(a.i)}<td>${M(a.o)}<td>${M(a.p)}<td>${P(a.i - a.o)}</tr>`; }).join('') + `<tr class="tot"><td>Toplam<td>${M(T.i)}<td>${M(T.o)}<td>${M(T.p)}<td>${P(T.i - T.o)}</tr>`;
 }
-s.on('connect', () => PWD && auth(PWD)); s.on('state', load); s.on('ppl', load);
+s.on('connect', () => PWD && auth(PWD)); s.on('lobby', load); s.on('ppl', load);
 $('go').onclick = () => auth($('pw').value); $('q').oninput = render;
-$('draw').onclick = () => s.emit('admin:draw'); $('undo').onclick = () => s.emit('admin:undo');
-$('auto').onclick = () => s.emit('admin:auto', { on: !D.round.auto, sec: $('sec').value });
-const cfg = () => ({ c1: $('p1').value, c2: $('p2').value, t: $('p3').value, price: $('pr').value, o1: $('o1').value, o2: $('o2').value, o3: $('o3').value });
-$('save').onclick = () => s.emit('admin:prizes', cfg(), r => alert(r.err || 'Kaydedildi.'));
-$('new').onclick = () => confirm('Yeni tur başlasın mı?') && s.emit('admin:new', cfg());
+$('cfg').onclick = () => s.emit('admin:cfg', { pool: $('pool').value });
 $('exp').onclick = () => s.emit('admin:export', 0, j => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([j])); a.download = 'lsbingo-yedek.json'; a.click(); });
 $('imp').onchange = e => e.target.files[0].text().then(t => s.emit('admin:import', t, ok => alert(ok ? 'Yedek yüklendi.' : 'Dosya okunamadı.')));
 document.onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.sell) s.emit('admin:sell', { user: d.sell }, r => r.err && alert(r.err)); else if (d.del) { if (confirm('Bu kart silinsin mi?')) s.emit('admin:del', { code: d.del }); }
+  if (d.a) { if (d.a === 'new' && !confirm('Yeni tur başlasın mı? Masadaki oyuncular masadan çıkar.')) return; const t = D.tables.find(x => x.tid === d.t); s.emit('admin:' + d.a, { t: d.t, on: !t.auto, sec: $('sec').value }); }
   else if (d.c) s.emit('admin:pay', { code: d.c, k: d.k }); else if (d.u) { sel = d.u; render(); }
 };
 </script></body></html>
