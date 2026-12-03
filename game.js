@@ -43,7 +43,11 @@ s.on('state', n => {
   if (inTable) refresh();
 });
 function enter(r) { try { localStorage.tk = r.token; } catch (e) {} $('who').textContent = r.name; show(inTable ? 'game' : 'lobby'); loadMine(); }
-const join = (id, sit) => s.emit('join', { id, sit }, r => { if (r.err) return alert(r.err); st = { id: 0, drawn: [], prizes: {}, win: { c1: [], c2: [], t: [] } }; inTable = true; sat = sit; show('game'); });
+const join = (id, sit) => {
+  const prev = { st, inTable, sat };
+  st = { id: 0, drawn: [], prizes: {}, win: { c1: [], c2: [], t: [] } }; inTable = true; sat = sit;
+  s.emit('join', { id, sit }, r => { if (r.err) { ({ st, inTable, sat } = prev); return alert(r.err); } show('game'); refresh(); });
+};
 $('bingo').onclick = () => show('auth');
 $('af').onsubmit = e => e.preventDefault();
 document.querySelectorAll('#af button').forEach(b => b.onclick = () => s.emit(b.dataset.m, { name: $('an').value, pw: $('ap').value }, r => r.err ? $('am').textContent = r.err : enter(r)));
