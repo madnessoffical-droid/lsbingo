@@ -5,9 +5,9 @@ const PW = process.env.ADMIN_PASSWORD || 'admin123', LBL = { c1: '1. çinko', c2
 app.get('/health', (_, r) => r.send('ok'));
 
 const rnd = n => Math.floor(Math.random() * n);
-let users = new Map(), cards = new Map(), rounds = new Map(), logs = {}, price = 1000, auto = null, quiet = false;
+let users = new Map(), cards = new Map(), rounds = new Map(), logs = {}, price = 1000, odds = { c1: 30, c2: 20, t: 10 }, auto = null, quiet = false;
 const tokens = new Map();
-const mkRound = (p = {}) => { const r = { id: Date.now(), status: 'waiting', drawn: [], prizes: { c1: +p.c1 || 0, c2: +p.c2 || 0, t: +p.t || 0 }, win: { c1: [], c2: [], t: [] } }; rounds.set(r.id, r); return r; };
+const mkRound = (p = {}) => { const r = { id: Date.now(), status: 'waiting', drawn: [], prizes: { c1: +p.c1 || 0, c2: +p.c2 || 0, t: +p.t || 0 }, win: { c1: [], c2: [], t: [] }, order: null }; rounds.set(r.id, r); return r; };
 let round = mkRound();
 const stopAuto = () => { clearInterval(auto); auto = null; };
 const log = (u, m) => { (logs[u] = logs[u] || []).push({ t: Date.now(), m }); };
@@ -32,28 +32,53 @@ function makeGrid() {
 }
 const newCode = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c; do c = 'T-' + Array.from({ length: 6 }, () => a[rnd(a.length)]).join(''); while (cards.has(c)); return c; };
 const rowsDone = (c, r) => c.grid.filter(row => row.filter(Boolean).every(n => r.drawn.includes(n))).length;
-const winsOf = c => { const r = rounds.get(c.round); return ['c1', 'c2', 't'].filter(k => r.win[k].includes(c.code)).map(k => ({ k, amount: Math.floor(r.prizes[k] / r.win[k].length), paid: !!c.paid[k] })); };
+const winsOf = c => { const r = rounds.get(c.round); return ['c1', 'c2', 't'].filter(k => r.win[k].includes(c.code)).map(k => ({ k, amount: r.prizes[k], paid: !!c.paid[k] })); };
 
-function checkWins() {
-  const live = [...cards.values()].filter(c => c.round === round.id);
-  for (const [k, min] of [['c1', 1], ['c2', 2], ['t', 3]]) {
-    if (round.win[k].length) continue;
-    const w = live.filter(c => rowsDone(c, round) >= min);
-    if (w.length) { round.win[k] = w.map(c => c.code); if (!quiet) w.forEach(c => log(c.owner, `${LBL[k]} kazandı (${c.code})`)); }
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const num = (v, d) => (v === '' || v == null || isNaN(+v) ? d : +v);
+const setCfg = p => { price = num(p.price, price) || price; const c1 = Math.min(100, num(p.o1, odds.c1)), c2 = Math.min(c1, num(p.o2, odds.c2)); odds = { c1, c2, t: Math.min(c2, num(p.o3, odds.t)) }; };
+const tierOf = () => { const x = Math.random() * 100; return x < odds.t ? 3 : x < odds.c2 ? 2 : x < odds.c1 ? 1 : 0; };
+
+// Her kartın şansı satışta belirlenir (0: kazanmaz, 1: 1. çinko, 2: 2. çinko, 3: tombala).
+// Çekiliş sırası ilk sayıda kartlara göre hazırlanır: kazanacak kartların satırları tamamlanır, diğerlerinin satırları bir sayıyla eksik bırakılır.
+function plan() {
+  const cs = [...cards.values()].filter(c => c.round === round.id), R = new Set(), B = new Set(), blk = [];
+  for (const c of cs) {
+    const rows = shuffle([0, 1, 2]), t = c.tier | 0;
+    rows.slice(0, t).forEach(r => c.grid[r].forEach(n => n && R.add(n)));
+    rows.slice(t).forEach(r => blk.push(c.grid[r].filter(Boolean)));
   }
-  if (round.win.t.length) { round.status = 'finished'; stopAuto(); }
+  for (const row of blk) {
+    if (row.some(n => B.has(n))) continue;
+    const ok = row.filter(n => !R.has(n)); if (ok.length) B.add(ok[rnd(ok.length)]);
+  }
+  const pool = Array.from({ length: 90 }, (_, i) => i + 1).filter(n => !B.has(n));
+  let perm, end, tries = 0;
+  do { perm = shuffle(pool.slice()); end = R.size ? Math.max(...[...R].map(n => perm.indexOf(n))) + 1 : 40 + rnd(26); } while (end < 40 && tries++ < 300);
+  return perm.slice(0, end);
+}
+function checkWins() {
+  for (const c of cards.values()) {
+    if (c.round !== round.id) continue;
+    const n = rowsDone(c, round);
+    [['c1', 1], ['c2', 2], ['t', 3]].forEach(([k, min]) => {
+      if (n >= min && !round.win[k].includes(c.code)) { round.win[k].push(c.code); if (!quiet) log(c.owner, `${LBL[k]} kazandı (${c.code})`); }
+    });
+  }
 }
 function replay(list) {
   quiet = true; round.drawn = []; round.win = { c1: [], c2: [], t: [] }; round.status = list.length ? 'running' : 'waiting';
+  if (!list.length) round.order = null;
   for (const n of list) { round.drawn.push(n); checkWins(); }
   quiet = false;
+  if (round.order && round.drawn.length >= round.order.length) { round.status = 'finished'; stopAuto(); }
 }
 function draw() {
   if (round.status === 'finished') return;
-  const left = Array.from({ length: 90 }, (_, i) => i + 1).filter(n => !round.drawn.includes(n));
-  if (!left.length) return stopAuto();
-  round.status = 'running'; round.drawn.push(left[rnd(left.length)]);
-  checkWins(); io.emit('state', pub());
+  if (!round.order) round.order = plan();
+  round.status = 'running'; round.drawn.push(round.order[round.drawn.length]); checkWins();
+  if (round.drawn.length >= round.order.length) { round.status = 'finished'; stopAuto(); }
+  io.emit('state', pub());
 }
 const nameOf = code => { const c = cards.get(code), u = c && users.get(c.owner); return u ? u.name : '…'; };
 const pub = () => ({ id: round.id, status: round.status, drawn: round.drawn, prizes: round.prizes, auto: !!auto,
@@ -61,7 +86,7 @@ const pub = () => ({ id: round.id, status: round.status, drawn: round.drawn, pri
   win: Object.fromEntries(Object.entries(round.win).map(([k, v]) => [k, v.map(nameOf)])) });
 const adminData = () => {
   const on = new Set([...io.sockets.sockets.values()].map(x => x.user).filter(Boolean));
-  return { price, round: pub(), users: [...users.values()].map(u => ({ key: u.key, name: u.name, since: u.t, online: on.has(u.key), log: (logs[u.key] || []).slice(-40),
+  return { price, odds, round: pub(), users: [...users.values()].map(u => ({ key: u.key, name: u.name, since: u.t, online: on.has(u.key), log: (logs[u.key] || []).slice(-40),
     cards: [...cards.values()].filter(c => c.owner === u.key).map(c => ({ code: c.code, t: c.t, price: c.price, cur: c.round === round.id, grid: c.grid, drawn: rounds.get(c.round).drawn, wins: winsOf(c) })) })) };
 };
 const NAME = /^[\p{L}\p{N} '._-]{3,30}$/u;
@@ -103,20 +128,25 @@ io.on('connection', s => {
   adm('admin:draw', () => draw());
   adm('admin:undo', () => { replay(round.drawn.slice(0, -1)); io.emit('state', pub()); });
   adm('admin:auto', ({ on, sec }) => { stopAuto(); if (on) auto = setInterval(draw, Math.max(3, +sec || 8) * 1000); io.emit('state', pub()); });
-  adm('admin:new', p => { stopAuto(); price = +p.price || price; round = mkRound(p); io.emit('state', pub()); });
-  adm('admin:sell', ({ user }) => {
-    const u = users.get(user); if (!u) return;
-    const code = newCode(); cards.set(code, { code, owner: u.key, round: round.id, t: Date.now(), price, grid: makeGrid(), paid: {} });
-    log(u.key, `Kart aldı ${code} ($${price})`); io.emit('state', pub());
+  adm('admin:new', p => { stopAuto(); setCfg(p); round = mkRound(p); io.emit('state', pub()); });
+  adm('admin:prizes', (p, cb) => {
+    if (round.status !== 'waiting') return cb({ err: 'Tur başladıktan sonra ayarlar değişmez.' });
+    setCfg(p); round.prizes = { c1: +p.c1 || 0, c2: +p.c2 || 0, t: +p.t || 0 }; io.emit('state', pub()); cb({ ok: 1 });
+  });
+  adm('admin:sell', ({ user }, cb) => {
+    const u = users.get(user); if (!u) return cb({ err: 'Oyuncu bulunamadı.' });
+    if (round.status !== 'waiting') return cb({ err: 'Tur başladı. Kart satmak için yeni tur başlat.' });
+    const code = newCode(); cards.set(code, { code, owner: u.key, round: round.id, t: Date.now(), price, tier: tierOf(), grid: makeGrid(), paid: {} });
+    log(u.key, `Kart aldı ${code} ($${price})`); io.emit('state', pub()); cb({ ok: 1 });
   });
   adm('admin:pay', ({ code, k }) => { const c = cards.get(code); if (!c) return; c.paid[k] = !c.paid[k]; log(c.owner, `${LBL[k]} ödemesi ${c.paid[k] ? 'yapıldı' : 'geri alındı'} (${code})`); io.emit('state', pub()); });
   adm('admin:del', ({ code }) => { const c = cards.get(code); if (!c) return; log(c.owner, `Kart silindi (${code})`); cards.delete(code); replay(round.drawn.slice()); io.emit('state', pub()); });
-  adm('admin:export', (_, cb) => cb(JSON.stringify({ users: [...users.values()], cards: [...cards.values()], rounds: [...rounds.values()], logs, price, cur: round.id })));
+  adm('admin:export', (_, cb) => cb(JSON.stringify({ users: [...users.values()], cards: [...cards.values()], rounds: [...rounds.values()], logs, price, odds, cur: round.id })));
   adm('admin:import', (txt, cb) => {
     try {
       const d = JSON.parse(txt);
       users = new Map(d.users.map(u => [u.key, u])); cards = new Map(d.cards.map(c => [c.code, c])); rounds = new Map(d.rounds.map(r => [r.id, r]));
-      logs = d.logs || {}; price = d.price || 1000; round = rounds.get(d.cur) || mkRound(); stopAuto(); io.emit('state', pub()); cb(true);
+      logs = d.logs || {}; price = d.price || 1000; odds = d.odds || odds; round = rounds.get(d.cur) || mkRound(); stopAuto(); io.emit('state', pub()); cb(true);
     } catch (e) { cb(false); }
   });
 });

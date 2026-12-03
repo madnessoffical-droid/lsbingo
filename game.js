@@ -26,7 +26,7 @@ s.on('state', n => {
   document.querySelectorAll('#board i').forEach((e, i) => e.className = n.drawn.includes(i + 1) ? (i + 1 === last ? 'last' : 'on') : '');
   $('prizes').innerHTML = Object.keys(K).map(k => `<div><small>${K[k]}</small><strong>${money(n.prizes[k])}</strong><em>${n.win[k].length ? n.win[k].join(', ') : 'Henüz yok'}</em></div>`).join('');
   $('stat').textContent = `${n.drawn.length}/90 çekildi, ${n.count} kart`;
-  let t = n.status === 'waiting' ? 'Tur başlamak üzere.' : n.status === 'finished' ? 'Tombala! Tur bitti.' : `${last} geldi.`;
+  let t = n.status === 'waiting' ? 'Tur başlamak üzere.' : n.status === 'finished' ? (n.win.t.length ? 'Tombala! Tur bitti.' : 'Tur bitti. Tombala çıkmadı.') : `${last} geldi.`;
   for (const k in K) if (n.win[k].length && !old.win[k].length && same) { t = `${K[k]}: ${n.win[k].join(', ')}!`; say(t); }
   $('ticker').textContent = t;
   refresh();
