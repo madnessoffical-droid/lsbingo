@@ -2,16 +2,26 @@ const s = io(), $ = i => document.getElementById(i), K = { c1: '1. çinko', c2: 
 const money = n => '$' + (+n || 0).toLocaleString('tr-TR');
 let st = { id: 0, drawn: [], prizes: {}, win: { c1: [], c2: [], t: [] } }, me = null, snd = false, ac;
 for (let i = 1; i <= 90; i++) $('board').insertAdjacentHTML('beforeend', `<i>${i}</i>`);
+const ONES = ['', 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz'], TENS = ['', 'on', 'yirmi', 'otuz', 'kırk', 'elli', 'altmış', 'yetmiş', 'seksen', 'doksan'];
+const sayNum = n => TENS[Math.floor(n / 10)] + (n % 10 ? (n >= 10 ? ' ' : '') + ONES[n % 10] : '') + (n >= 10 ? '. ' + String(n).split('').map(d => ONES[+d] || 'sıfır').join(' ') : '');
 function say(t) {
   if (!snd) return;
-  try { ac = ac || new AudioContext(); const o = ac.createOscillator(); o.connect(ac.destination); o.frequency.value = 660; o.start(); o.stop(ac.currentTime + .15);
-    const u = new SpeechSynthesisUtterance(t); u.lang = 'tr-TR'; speechSynthesis.speak(u); } catch (e) {}
+  try {
+    ac = ac || new AudioContext(); const o = ac.createOscillator(); o.connect(ac.destination); o.frequency.value = 660; o.start(); o.stop(ac.currentTime + .15);
+    const u = new SpeechSynthesisUtterance(t); u.lang = 'tr-TR'; u.rate = .85;
+    const v = speechSynthesis.getVoices().find(v => /^tr/i.test(v.lang)); if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  } catch (e) {}
 }
-$('snd').onclick = () => { snd = !snd; $('snd').textContent = snd ? 'Ses açık' : 'Sesi aç'; };
+$('snd').onclick = () => {
+  snd = !snd; let m = 'Sesi aç';
+  if (snd) { m = 'Ses açık'; try { if (!speechSynthesis.getVoices().some(v => /^tr/i.test(v.lang))) m += ' (Türkçe ses yok)'; } catch (e) { m += ' (konuşma desteklenmiyor)'; } say('Ses açık'); }
+  $('snd').textContent = m;
+};
 s.on('state', n => {
   const old = st, last = n.drawn[n.drawn.length - 1], same = n.id === old.id; st = n;
   $('ball').textContent = last || '—';
-  if (same && n.drawn.length > old.drawn.length) { $('ball').classList.remove('pop'); void $('ball').offsetWidth; $('ball').classList.add('pop'); say(String(last)); }
+  if (same && n.drawn.length > old.drawn.length) { $('ball').classList.remove('pop'); void $('ball').offsetWidth; $('ball').classList.add('pop'); say(sayNum(last)); }
   $('hist').innerHTML = n.drawn.slice(-9, -1).reverse().map(x => `<b>${x}</b>`).join('');
   document.querySelectorAll('#board i').forEach((e, i) => e.className = n.drawn.includes(i + 1) ? (i + 1 === last ? 'last' : 'on') : '');
   $('prizes').innerHTML = Object.keys(K).map(k => `<div><small>${K[k]}</small><strong>${money(n.prizes[k])}</strong><em>${n.win[k].length ? n.win[k].join(', ') : 'Henüz yok'}</em></div>`).join('');
