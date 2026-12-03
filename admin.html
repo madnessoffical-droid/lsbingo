@@ -3,7 +3,7 @@
 <main class="adm">
 <section id="login" class="panel"><input id="pw" type="password" placeholder="Şifre"><button id="go">Giriş yap</button><p id="err"></p></section>
 <div id="app" hidden>
-<section class="panel"><h2>Ayarlar</h2><label>Ödül havuzu: toplanan paranın % <input id="pool" type="number" value="100" min="0" max="300"></label><button id="cfg">Kaydet</button> <label>Otomatik çekim <input id="sec" type="number" value="8" min="3"> sn</label>
+<section class="panel"><h2>Ayarlar</h2><p id="store"></p><label>Ödül havuzu: toplanan paranın % <input id="pool" type="number" value="100" min="0" max="300"></label><button id="cfg">Kaydet</button> <label>Otomatik çekim <input id="sec" type="number" value="8" min="3"> sn</label>
 <p><small>Ödüller havuzdan paylaşılır: 1. çinko %20, 2. çinko %30, tombala %50. Boş (kasa) kart kazanırsa ödül kasada kalır.</small></p></section>
 <div id="tabs"></div>
 <section class="panel"><h2>Oyuncu inceleme</h2><input id="q" placeholder="Oyuncu ara"><div id="ulist"></div><div id="det"></div></section>
@@ -22,6 +22,7 @@ const line = (c, big) => `<div class="row"><b>Masa ${M(c.price)}, kart ${c.n}</b
 const auth = pw => s.emit('admin:auth', pw, ok => { if (ok) { PWD = pw; $('login').hidden = true; $('app').hidden = false; load(); } else $('err').textContent = 'Şifre yanlış.'; });
 const load = () => !$('app').hidden && s.emit('admin:data', 0, d => { D = d; render(); });
 function render() {
+  $('store').textContent = D.store === 'db' ? 'Kayıtlar veritabanında saklanıyor.' : 'DİKKAT: Veritabanı bağlı değil. Site kapanınca kayıtlar silinir.';
   $('tabs').innerHTML = D.tables.map(t => `<section class="panel"><h2>Masa ${M(t.price)}: ${ST[t.status]}</h2><p>${t.seats}/${t.max} oyuncu, ${t.count}/24 kart alındı, çekilen ${t.drawn.length}/90, son sayı ${t.drawn.at(-1) || '-'}<br>Ödüller: 1. çinko ${M(t.prizes.c1)}, 2. çinko ${M(t.prizes.c2)}, tombala ${M(t.prizes.t)}</p>
 <button data-a="draw" data-t="${t.tid}" class="big">Sayı çek</button><button data-a="undo" data-t="${t.tid}" class="alt">Geri al</button><button data-a="auto" data-t="${t.tid}" class="alt">${t.auto ? 'Otomatiği durdur' : 'Otomatik çekim'}</button><button data-a="new" data-t="${t.tid}" class="red">Yeni tur</button>
 ${['c1', 'c2', 't'].map(k => t.win[k].length ? `<div><b>${K[k]}:</b> ${t.win[k].join(', ')}</div>` : '').join('')}

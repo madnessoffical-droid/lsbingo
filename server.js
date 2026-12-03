@@ -9,7 +9,48 @@ let users = new Map(), cards = new Map(), rounds = new Map(), logs = {}, pool = 
 const tokens = new Map();
 const TB = [{ id: 't1', price: 1000, max: 15 }, { id: 't5', price: 5000, max: 10 }, { id: 't10', price: 10000, max: 5 }].map(t => ({ ...t, seats: new Set(), auto: null, round: null }));
 const stopAuto = t => { clearInterval(t.auto); t.auto = null; };
-const log = (u, m) => { (logs[u] = logs[u] || []).push({ t: Date.now(), m }); };
+// Kalıcı kayıt: DATABASE_URL varsa her değişiklik Postgres'e yazılır, site açılırken oradan okunur.
+const DB = process.env.DATABASE_URL, dirty = new Set(); let db = null, timer = null;
+const mark = k => { dirty.add(k); if (db && !timer) timer = setTimeout(flush, 1500); };
+const log = (u, m) => { (logs[u] = logs[u] || []).push({ t: Date.now(), m }); mark('logs:' + u); };
+async function flush() {
+  timer = null; if (!db) return;
+  const keys = [...dirty]; dirty.clear();
+  for (const k of keys) {
+    let v = null;
+    if (k === 'cfg') v = { pool };
+    else if (k.startsWith('user:')) v = users.get(k.slice(5));
+    else if (k.startsWith('logs:')) v = logs[k.slice(5)];
+    else if (k.startsWith('round:')) { const r = rounds.get(+k.slice(6)); if (r) v = { r, cards: r.deck.map(c => cards.get(c)) }; }
+    if (v == null) continue;
+    try { await db.query('insert into kv (k, v) values ($1, $2::jsonb) on conflict (k) do update set v = excluded.v', [k, JSON.stringify(v)]); }
+    catch (e) { console.error('Kayıt hatası:', e.message); dirty.add(k); }
+  }
+  if (dirty.size && !timer) timer = setTimeout(flush, 5000);
+}
+function load(rows) {
+  for (const { k, v } of rows) {
+    if (k === 'cfg') pool = v.pool;
+    else if (k.startsWith('user:')) users.set(v.key, v);
+    else if (k.startsWith('logs:')) logs[k.slice(5)] = v;
+    else if (k.startsWith('round:')) { rounds.set(v.r.id, v.r); v.cards.forEach(c => cards.set(c.code, c)); }
+  }
+  const last = {}; rounds.forEach(r => { if (!last[r.table] || r.id > last[r.table].id) last[r.table] = r; });
+  rseq = Math.max(rseq, ...rounds.keys());
+  TB.forEach(t => { if (last[t.id]) t.round = last[t.id]; else newRound(t); });
+}
+async function init() {
+  let rows = [];
+  if (DB) try {
+    const { Pool } = require('pg'), u = new URL(DB); u.searchParams.delete('channel_binding');
+    db = new Pool({ connectionString: u.toString(), ssl: { rejectUnauthorized: false }, max: 3, idleTimeoutMillis: 10000 });
+    db.on('error', e => console.error('Veritabanı bağlantısı:', e.message));
+    await db.query('create table if not exists kv (k text primary key, v jsonb not null)');
+    rows = (await db.query('select k, v from kv')).rows;
+  } catch (e) { console.error('Veritabanına bağlanılamadı, bellekte çalışıyor:', e.message); db = null; }
+  load(rows);
+}
+process.on('SIGTERM', async () => { await flush(); process.exit(0); });
 const hash = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
 
 function makeGrid() {
@@ -34,9 +75,8 @@ const newCode = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c; do 
 function newRound(t) {
   const r = { id: ++rseq, table: t.id, status: 'waiting', drawn: [], prizes: null, win: { c1: [], c2: [], t: [] }, deck: [] };
   for (let n = 1; n <= 24; n++) { const code = newCode(); cards.set(code, { code, n, owner: null, round: r.id, t: 0, price: t.price, grid: makeGrid(), paid: {} }); r.deck.push(code); }
-  rounds.set(r.id, r); stopAuto(t); t.seats.clear(); t.round = r;
+  rounds.set(r.id, r); mark('round:' + r.id); stopAuto(t); t.seats.clear(); t.round = r;
 }
-TB.forEach(t => newRound(t));
 
 const pickedCount = r => r.deck.filter(c => cards.get(c).owner).length;
 const prz = r => {
@@ -73,13 +113,13 @@ const nm = code => { const c = cards.get(code), u = c && c.owner && users.get(c.
 const pubT = t => { const r = t.round; return { id: r.id, price: t.price, status: r.status, drawn: r.drawn, prizes: prz(r), auto: !!t.auto, count: pickedCount(r), seats: t.seats.size, max: t.max, win: Object.fromEntries(Object.entries(r.win).map(([k, v]) => [k, v.map(nm)])) }; };
 const lobby = () => TB.map(t => ({ id: t.id, price: t.price, max: t.max, seats: t.seats.size, picked: pickedCount(t.round), status: t.round.status }));
 const push = () => { io.emit('lobby', lobby()); io.emit('ppl'); };
-const emitT = t => { io.to('t:' + t.id).emit('state', pubT(t)); push(); };
+const emitT = t => { mark('round:' + t.round.id); io.to('t:' + t.id).emit('state', pubT(t)); push(); };
 const picked = (t, u) => t.round.deck.some(c => cards.get(c).owner === u);
 const unseat = s => { const t = TB.find(x => x.id === s.tid); if (t && s.user && !picked(t, s.user)) t.seats.delete(s.user); };
 const tbl = s => s.tid && s.rooms.has('t:' + s.tid) ? TB.find(x => x.id === s.tid) : null;
 const adminData = () => {
   const on = new Set([...io.sockets.sockets.values()].map(x => x.user).filter(Boolean));
-  return { pool, tables: TB.map(t => ({ ...pubT(t), tid: t.id, players: [...t.seats].map(u => { const c = t.round.deck.map(k => cards.get(k)).find(c => c.owner === u); return { name: users.get(u).name, n: c ? c.n : 0, code: c ? c.code : '', wins: c ? winsOf(c) : [] }; }) })),
+  return { pool, store: db ? 'db' : 'bellek', tables: TB.map(t => ({ ...pubT(t), tid: t.id, players: [...t.seats].map(u => { const c = t.round.deck.map(k => cards.get(k)).find(c => c.owner === u); return { name: users.get(u).name, n: c ? c.n : 0, code: c ? c.code : '', wins: c ? winsOf(c) : [] }; }) })),
     users: [...users.values()].map(u => ({ key: u.key, name: u.name, since: u.t, online: on.has(u.key), log: (logs[u.key] || []).slice(-40),
       cards: [...cards.values()].filter(c => c.owner === u.key).map(c => ({ code: c.code, n: c.n, t: c.t, price: c.price, cur: TB.some(t => t.round.id === c.round), grid: c.grid, drawn: rounds.get(c.round).drawn, wins: winsOf(c) })) })) };
 };
@@ -95,7 +135,7 @@ io.on('connection', s => {
     const key = name.toLowerCase();
     if (users.has(key)) return cb({ err: 'Bu karakter adı alınmış.' });
     const salt = crypto.randomBytes(8).toString('hex'), u = { key, name, salt, hash: hash(pw, salt), t: Date.now() };
-    users.set(key, u); log(key, 'Hesap oluşturdu'); cb(sess(u));
+    users.set(key, u); mark('user:' + key); log(key, 'Hesap oluşturdu'); cb(sess(u));
   });
   s.on('login', ({ name, pw } = {}, cb) => {
     if (Date.now() < s.lock) return cb({ err: 'Çok fazla deneme. 30 saniye bekle.' });
@@ -140,16 +180,16 @@ io.on('connection', s => {
   adm('admin:undo', ({ t }) => { const x = T(t); if (x) { replay(x, x.round.drawn.slice(0, -1)); emitT(x); } });
   adm('admin:auto', ({ t, on, sec }) => { const x = T(t); if (!x) return; stopAuto(x); if (on) x.auto = setInterval(() => draw(x), Math.max(3, +sec || 8) * 1000); emitT(x); });
   adm('admin:new', ({ t }) => { const x = T(t); if (x) { newRound(x); emitT(x); } });
-  adm('admin:cfg', p => { const v = +p.pool; if (p.pool !== '' && v >= 0 && v <= 300) pool = v; TB.forEach(emitT); });
-  adm('admin:pay', ({ code, k }) => { const c = cards.get(code); if (!c) return; c.paid[k] = !c.paid[k]; log(c.owner, `${LBL[k]} ödemesi ${c.paid[k] ? 'yapıldı' : 'geri alındı'} (kart ${c.n})`); push(); TB.forEach(emitT); });
+  adm('admin:cfg', p => { const v = +p.pool; if (p.pool !== '' && v >= 0 && v <= 300) { pool = v; mark('cfg'); } TB.forEach(emitT); });
+  adm('admin:pay', ({ code, k }) => { const c = cards.get(code); if (!c) return; c.paid[k] = !c.paid[k]; mark('round:' + c.round); log(c.owner, `${LBL[k]} ödemesi ${c.paid[k] ? 'yapıldı' : 'geri alındı'} (kart ${c.n})`); push(); TB.forEach(emitT); });
   adm('admin:export', (_, cb) => cb(JSON.stringify({ users: [...users.values()], cards: [...cards.values()], rounds: [...rounds.values()], logs, pool, cur: Object.fromEntries(TB.map(t => [t.id, t.round.id])) })));
   adm('admin:import', (txt, cb) => {
     try {
       const d = JSON.parse(txt);
       users = new Map(d.users.map(u => [u.key, u])); cards = new Map(d.cards.map(c => [c.code, c])); rounds = new Map(d.rounds.map(r => [r.id, r]));
       logs = d.logs || {}; pool = d.pool || 100; TB.forEach(t => { t.round = rounds.get((d.cur || {})[t.id]); if (!t.round) newRound(t); stopAuto(t); t.seats.clear(); });
-      TB.forEach(emitT); cb(true);
+      users.forEach(u => mark('user:' + u.key)); rounds.forEach(r => mark('round:' + r.id)); Object.keys(logs).forEach(k => mark('logs:' + k)); mark('cfg'); TB.forEach(emitT); cb(true);
     } catch (e) { cb(false); }
   });
 });
-srv.listen(process.env.PORT || 3000, () => console.log('Tombala hazır'));
+init().then(() => srv.listen(process.env.PORT || 3000, () => console.log('Tombala hazır, kayıt:', db ? 'veritabanı' : 'bellek')));
