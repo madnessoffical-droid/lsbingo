@@ -123,11 +123,11 @@ function procReq(id, ok, amount) {
   log(q.user, `${q.type === 'dep' ? 'Yükleme' : 'Çekim'} talebi ${ok ? 'onaylandı' : 'reddedildi'} ($${q.type === 'dep' && ok ? q.final : q.amount})`); notify(q.user); push(); return { ok: 1 };
 }
 function checkWins(r) {
-  const live = r.deck.map(c => cards.get(c));
+  const live = r.deck.map(c => cards.get(c)), done = new Set([...r.win.c1, ...r.win.c2, ...r.win.t]);
   for (const [k, min] of [['c1', 1], ['c2', 2], ['t', 3]]) {
     if (r.win[k].length) continue;
-    const w = live.filter(c => rowsDone(c, r) >= min);
-    if (w.length) { r.win[k] = w.map(c => c.code); if (!quiet) w.forEach(c => c.owner && log(c.owner, `${LBL[k]} kazandı (masa $${c.price}, kart ${c.n})`)); }
+    const w = live.filter(c => !done.has(c.code) && rowsDone(c, r) >= min);
+    if (w.length) { r.win[k] = w.map(c => c.code); w.forEach(c => done.add(c.code)); if (!quiet) w.forEach(c => c.owner && log(c.owner, `${LBL[k]} kazandı (masa $${c.price}, kart ${c.n})`)); }
   }
   if (r.win.t.length) r.status = 'finished';
 }
@@ -159,7 +159,7 @@ const adminData = () => {
   const U = k => st[k] = st[k] || { dep: 0, wd: 0, pend: 0 };
   reqs.forEach(q => { const a = U(q.user); if (q.type === 'dep' && q.status === 'ok') a.dep += q.final; if (q.type === 'wd') { if (q.status === 'ok') a.wd += q.amount; if (q.status === 'pending') a.pend += q.amount; } });
   return { pool, store: db ? 'db' : 'bellek',
-    tables: TB.map(t => ({ ...pubT(t), tid: t.id, players: [...t.seats].map(u => { const c = t.round.deck.map(k => cards.get(k)).find(c => c.owner === u); return { name: users.get(u).name, n: c ? c.n : 0, wins: c ? winsOf(c) : [] }; }) })),
+    tables: TB.map(t => ({ ...pubT(t), tid: t.id, players: [...t.seats].map(u => { const mine = t.round.deck.map(k => cards.get(k)).filter(c => c.owner === u); return { name: users.get(u).name, n: mine.map(c => c.n).join(', '), wins: mine.flatMap(winsOf) }; }) })),
     reqs: [...reqs.values()].sort((a, b) => b.t - a.t).slice(0, 60).map(q => ({ ...q, name: (users.get(q.user) || {}).name })),
     users: [...users.values()].map(u => { const a = U(u.key), tx = u.tx || []; return { key: u.key, name: u.name, since: u.t, online: on.has(u.key), log: (logs[u.key] || []).slice(-40), balance: u.balance || 0, dep: a.dep, wd: a.wd, pend: a.pend,
       spent: -tx.filter(x => x.type === 'card').reduce((n, x) => n + x.amt, 0), won: tx.filter(x => x.type === 'prize').reduce((n, x) => n + x.amt, 0), tx: tx.slice(-40).reverse(),
@@ -208,7 +208,7 @@ io.on('connection', s => {
   s.on('pick', (n, cb) => {
     const t = tbl(s); if (!t || !t.seats.has(s.user)) return cb({ err: 'Önce masaya katıl.' });
     if (t.round.status !== 'waiting') return cb({ err: 'Tur başladı.' });
-    if (picked(t, s.user)) return cb({ err: 'Zaten bir kart aldın.' });
+    if (t.round.deck.filter(k => cards.get(k).owner === s.user).length >= 2) return cb({ err: 'En fazla 2 kart alabilirsin.' });
     const c = cards.get(t.round.deck[(+n || 0) - 1]); if (!c || c.owner) return cb({ err: 'Bu kart alınmış.' });
     if ((users.get(s.user).balance || 0) < t.price) return cb({ err: 'Yetersiz bakiye. Önce bakiye yükle.' });
     credit(s.user, -t.price, 'card', `Kart ${c.n} (masa $${t.price})`); c.owner = s.user; c.t = Date.now(); log(s.user, `Kart ${c.n} aldı (masa $${t.price})`); emitT(t); cb({ ok: 1 });

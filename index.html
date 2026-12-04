@@ -11,10 +11,29 @@
 <div class="panel prizes" id="prizes"></div></section>
 <aside id="mine"></aside></main></div>
 <aside id="rules" class="rules" hidden><div class="rb"><h2>Kural kitapçığı</h2>
-<h3>Hesap ve bakiye</h3><ol><li>Oyun bakiyenle oynanır. Bakiye yüklemek için <b>Bakiye yükle</b>ye bas ve tutarı yaz. Parayı yetkiliye verince talebin onaylanır ve onaylanan tutar bakiyene işlenir.</li><li>Para çekmek için <b>Para çek</b>e bas. En fazla bakiyen kadar çekebilirsin. Tutar hemen bakiyenden ayrılır. Yetkili onaylayıp parayı verir. Reddederse tutar bakiyene döner.</li><li>Aynı anda en fazla 3 bekleyen yükleme ve 3 bekleyen çekim talebin olabilir.</li></ol>
-<h3>Masalar</h3><ol><li>$1.000'lık masada en fazla 15, $5.000'lık masada 10, $10.000'lık masada 5 oyuncu oturur.</li><li>Oturmak için bakiyen masa ücretinden az olmamalı. Tur başladıktan sonra masaya oturulmaz, sadece izlenir.</li><li>Her oyuncu turda tek kart alır. Kartı seçtikten sonra vazgeçilmez, masa ücreti bakiyenden düşer.</li></ol>
-<h3>Oyun</h3><ol><li>Masada her turda 24 yeni kart açılır. Alınmayan kartlar kasa kartı olarak oyunda kalır. 24 kartın şansı eşittir, seçimin sonucu etkilemez.</li><li>1'den 90'a kadar sayılar rastgele çekilir. Kartta 3 satır, her satırda 5 sayı vardır. Kartın ve tahtanın sütunları aynı renkte onluklara ayrılır.</li><li><b>1. çinko:</b> bir satırın 5 sayısı çıkar. <b>2. çinko:</b> iki satır tamamlanır. <b>Tombala:</b> kartın 15 sayısı çıkar ve tur biter.</li></ol>
-<h3>Ödüller</h3><ol><li>Ödüller masada toplanan paradan ödenir: 1. çinko %20, 2. çinko %30, tombala %50. Güncel tutarlar masa ekranında yazar.</li><li>Aynı sayıda birden fazla kart kazanırsa ödül eşit bölünür. Bir kart birden fazla ödül kazanabilir.</li><li>Kasa kartı kazanırsa o ödül kasada kalır.</li><li>Ödüller tur bitince bakiyene otomatik işlenir.</li></ol>
-<h3>Güvenlik</h3><ol><li>Şifreni kimseyle paylaşma. Üst üste 5 yanlış girişte ekran 30 saniye kilitlenir.</li></ol>
+<h3>OOC to IC entegre işleyişi</h3><ul>
+<li><b>1.</b> Oyunun motoru tarayıcıda çalışır ve IC olarak tüm işletmeyi kapsar. Dilerseniz ekrandan dilerseniz web tarayıcınızdan takip edebilirsiniz. Web sitenin hangi bölümlerinin işletmenin hangi IC fonksiyonu olduğu aşağıdaki listede bilginize sunulmuştur.</li>
+<li><b>1.1.</b> IC Masa ve Takip Ekranı (TV) &rarr; OOC Tombala Odaları yerine geçer.<br>IC Gişe Görevlisi &rarr; OOC Web Site Moderatörü yerine geçer.</li>
+<li><b>1.2.</b> Gişe görevlisine IC kayıt açtıran bir oyuncu, kayıt işlemi rolü sırasında web site üzerinden Karakter Adı ve şifresi şeklinde kayıt olmalıdır. Gişe görevlisi web site üzerinden takibini gerçekleştirmektedir.</li>
+<li><b>1.3.</b> Her işlem öncesinde talep prosedürü vardır. Örneğin para çekmek istediğinizde masalarınızda duran çekim fişlerinden bir adet alıp form şeklinde doldurup gişe görevlisine vermelisiniz. Aynı zamanda web site üzerinden çekim talebi oluşturmalısınız. Yani bu maddede çekim fişi &rarr; çekim talebine eşittir.
+<span class="em">/me masada duran fişlerden birini alır ve $50.000'lık çekim fişi doldurur.</span><span class="em">/me gişenin önünde durur ve gişe görevlisine çekim fişini uzatır.</span><span class="em">/do Karakter Adı - $50.000 yazan bir çekim fişi.</span></li>
+<li><b>1.4.</b> Bakiye yüklemesi yapmak istediğinizde ise gişe görevlisi size bir bakiye fişi verecek ve siz bunu rolsel doldurup kendisine teslim edeceksiniz. Aynı zamanda web site üzerinden bakiye yükleme talebi oluşturmalısınız. Bakiye fişi &rarr; Bakiye Yükleme Talebine eşittir.
+<span class="em">/me gişe üzerinde bulunan fişlerden birini alır ve $50.000'lık bakiye fişi doldurur.</span><span class="em">/me gişe görevlisine bakiye fişini uzatır.</span><span class="em">/do Karakter Adı - $50.000 yazan bir bakiye fişi.</span></li>
+<li><b>2.</b> İşleyiş dışındaki tüm roller geçersizdir.</li>
+<li><b>3.</b> Gişe görevlisi tüm işleyişi tamamladıktan ve tüm oyuncular artık tura hazır olduğunda turu başlatır.</li>
+<li><b>4.</b> Bingo turu salondaki (IC) TV ekranından takip edilir. Dilerseniz web site üzerinde açık bırakarak da takip edebilirsiniz.</li></ul>
+<h3>LS Bingo (Tombala) oyun kuralları</h3><ul>
+<li><b>2.1.</b> Her tur 24 kağıt masada olur.</li>
+<li><b>2.2.</b> Oyuncular maksimum 2 adet kart satın alabilir.</li>
+<li><b>2.3.</b> Satın alınmayan kartlar oyuna dahil edilir.</li>
+<li><b>2.4.</b> Sayılar 1'den 90'a kadar çekilir. Tombala çıkınca tur sona erer.</li>
+<li><b>2.5.</b> Kartın üzerindeki her satır 1 çinko yerine geçer. Yani bir satırdaki tüm sayıları bulduğunuzda 1 çinko elde edersiniz. 3 çinko 1 tombala eder.</li>
+<li><b>2.6.</b> Çinko ve tombala ödülleri ilk kazanana verilir, sonradan sayıların dolması ödül kazandırmaz.</li>
+<li><b>2.7.</b> Bir kart yalnızca bir ödül kazanır. 1. çinkoyu alan kart 2. çinkoyu ya da tombalayı alamaz, ödül o ödüle ilk ulaşan diğer karta gider. Aynı oyuncunun iki kartı farklı ödüller alabilir.</li></ul>
+<h3>Masalar, bakiye ve ödüller</h3><ul>
+<li><b>3.1.</b> $1.000'lık masada en fazla 15, $5.000'lık masada 10, $10.000'lık masada 5 oyuncu oturur. Oturmak için bakiyen masa ücretinden az olmamalıdır. Tur başladıktan sonra masaya oturulmaz, sadece izlenir.</li>
+<li><b>3.2.</b> Kart ücreti satın alınırken bakiyeden düşer ve alınan kart geri verilmez. Bakiye yükleme ve çekim talepleri web sitedeki <b>Bakiye yükle</b> ve <b>Para çek</b> düğmeleriyle açılır. Çekim talebinde tutar hemen bakiyeden ayrılır, talep reddedilirse iade edilir. En fazla 3 bekleyen yükleme ve 3 bekleyen çekim talebi açılabilir.</li>
+<li><b>3.3.</b> Ödüller masada toplanan paradan ödenir: 1. çinko %20, 2. çinko %30, tombala %50. Güncel tutarlar masa ekranında yazar. Aynı sayıda birden fazla kart kazanırsa ödül eşit bölünür. Kasa kartı (satın alınmayan kart) kazanırsa o ödül kasada kalır. Ödüller tur bitince bakiyeye otomatik işlenir.</li>
+<li><b>3.4.</b> Şifreni kimseyle paylaşma. Üst üste 5 yanlış girişte ekran 30 saniye kilitlenir.</li></ul>
 <button data-close type="button">Kapat</button></div></aside>
 <script src="/socket.io/socket.io.js"></script><script src="game.js"></script></body></html>

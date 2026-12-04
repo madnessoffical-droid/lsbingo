@@ -25,7 +25,7 @@ const cardHTML = c => `<div class="panel"><h2>Masa ${money(c.price)}, kart ${c.n
 const loadMine = () => s.emit('mine', 0, l => $('mine').innerHTML = $('mine2').innerHTML = l.map(cardHTML).join('') || '<p>Henüz kartın yok.</p>');
 const dk = c => `<div class="dk ${c.owner ? 'taken' : ''}"><b>Kart ${c.n}</b>${grid(c.grid, [], 'mini')}${c.owner ? `<small>${c.mine ? 'Senin kartın' : c.owner}</small>` : `<button data-pick="${c.n}">Bu kartı al</button>`}</div>`;
 function refresh() {
-  s.emit('deck', 0, d => { const can = sat && d && st.status === 'waiting' && !d.some(c => c.mine); $('deck').hidden = !can; if (can) $('deck').innerHTML = `<h2>Kartını seç (${money(st.price)})</h2><div id="deckg">${d.map(dk).join('')}</div>`; });
+  s.emit('deck', 0, d => { const can = sat && d && st.status === 'waiting' && d.filter(c => c.mine).length < 2; $('deck').hidden = !can; if (can) $('deck').innerHTML = `<h2>Kart seç (${money(st.price)}, en fazla 2 kart)</h2><div id="deckg">${d.map(dk).join('')}</div>`; });
   loadMine();
 }
 s.on('lobby', L => $('tl').innerHTML = L.map(t => `<div class="tbl"><div class="tp"><b>${money(t.price)}</b><span class="pill ${t.status}">${ST[t.status]}</span></div><div class="seats" title="${t.seats}/${t.max} oyuncu">${Array.from({ length: t.max }, (_, i) => `<i class="${i < t.seats ? 'on' : ''}"></i>`).join('')}</div><p>${t.seats}/${t.max} oyuncu, ${t.picked}/24 kart alındı</p><button data-j="${t.id}" ${t.status !== 'waiting' || t.seats >= t.max ? 'disabled' : ''}>Katıl</button><button data-w="${t.id}" class="alt">İzle</button></div>`).join(''));
