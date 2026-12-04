@@ -213,8 +213,12 @@ io.on('connection', s => {
     if ((users.get(s.user).balance || 0) < t.price) return cb({ err: 'Yetersiz bakiye. Önce bakiye yükle.' });
     credit(s.user, -t.price, 'card', `Kart ${c.n} (masa $${t.price})`); c.owner = s.user; c.t = Date.now(); log(s.user, `Kart ${c.n} aldı (masa $${t.price})`); emitT(t); cb({ ok: 1 });
   });
-  s.on('mine', (_, cb) => cb(!s.user ? [] : [...cards.values()].filter(c => c.owner === s.user).sort((a, b) => b.t - a.t).slice(0, 6)
-    .map(c => ({ n: c.n, price: c.price, grid: c.grid, drawn: rounds.get(c.round).drawn, wins: winsOf(c) }))));
+  s.on('mine', (scope, cb) => {
+    if (!s.user) return cb([]);
+    const t = scope === 'table' ? tbl(s) : null;
+    cb([...cards.values()].filter(c => c.owner === s.user && (scope !== 'table' || (t && t.round.deck.includes(c.code)))).sort((a, b) => scope === 'table' ? a.t - b.t : b.t - a.t).slice(0, 6)
+      .map(c => ({ n: c.n, price: c.price, grid: c.grid, drawn: rounds.get(c.round).drawn, wins: winsOf(c) })));
+  });
 
   s.on('me', (_, cb) => cb(s.user ? meOf(s.user) : null));
   s.on('dep', ({ amount } = {}, cb) => cb(s.user ? addReq(s.user, 'dep', amount) : { err: 'Önce giriş yap.' }));

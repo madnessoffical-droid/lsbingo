@@ -45,3 +45,14 @@ td:nth-child(1){--h:8}td:nth-child(2){--h:30}td:nth-child(3){--h:50}td:nth-child
 @media(prefers-reduced-motion:reduce){#bingo,#ball.pop{animation:none}}
 .adm h2{margin:26px 0 10px}.adm>.panel:first-child{margin-top:0}.list.panel{padding:6px 18px}.list .row{padding:9px 0;border-bottom:1px solid var(--line)}.list .row:last-child{border-bottom:0}.list p{margin:10px 0}
 .rb ul{list-style:none;padding:0;margin:0}.rb li{margin:10px 0}.rb .em{display:block;margin:4px 0 0 18px;color:var(--muted);font-style:italic}
+/* Oyun ekranı: tek ekrana sığar, kart tahtanın yanında durur */
+.stage{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:14px;height:calc(100vh - 73px);padding:14px 24px}.stage .panel{margin:0}
+.stage .top{padding:12px 18px;gap:24px}.stage #ball{width:min(18vh,26vw,200px);font-size:clamp(32px,7vh,80px)}.stage #ticker{font-size:clamp(16px,3vh,28px);margin-top:8px}.stage #hist b{width:38px;height:38px}
+.mid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;min-height:0}
+.boardp{display:flex;padding:12px;min-height:0}.boardp #board{flex:1;grid-template-rows:repeat(11,minmax(0,1fr));gap:4px}
+#board i{display:grid;place-items:center;padding:0;font-size:clamp(11px,2.2vh,26px)}
+#deck{overflow:auto;min-height:0}#mine{width:340px;overflow:auto;min-height:0}#mine:empty{display:none}
+#mine .panel{padding:12px;margin:0 0 10px}#mine h2{font-size:15px;margin-bottom:6px}#mine td{height:clamp(26px,4.6vh,42px)}#mine .win{padding:8px 12px;font-size:14px}
+.stage .prizes{padding:12px}.stage .prizes strong{font-size:clamp(18px,3.4vh,34px)}.stage .prizes div{padding:8px 14px}
+#mine.two .panel{padding:8px 10px;margin-bottom:8px}#mine.two h2{font-size:13px;margin-bottom:4px}#mine.two td{height:clamp(18px,3.1vh,34px);font-size:13px}#mine.two table{border-spacing:2px}#mine.two .win{padding:5px 10px;font-size:12px;margin-top:6px}
+@media(max-width:900px){.stage{height:auto}.mid{grid-template-columns:1fr}#mine{width:auto}.boardp #board{grid-template-rows:none}#board i{padding:.25em 0}}
