@@ -68,6 +68,6 @@ document.onkeydown = e => { if (e.key === 'Escape') $('rules').hidden = true; };
 document.onclick = e => {
   if (e.target.id === 'rules') $('rules').hidden = true;
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.rules) $('rules').hidden = false; else if (d.close) $('rules').hidden = true; else if (d.j) join(d.j, true); else if (d.w) join(d.w, false);
+  if ('rules' in d) $('rules').hidden = false; else if ('close' in d) $('rules').hidden = true; else if (d.j) join(d.j, true); else if (d.w) join(d.w, false);
   else if (d.pick && confirm(`Kart ${d.pick} alınsın mı? ${money(st.price)} bakiyenden düşer.`)) s.emit('pick', +d.pick, r => r.err && alert(r.err));
 };
