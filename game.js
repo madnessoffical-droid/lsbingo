@@ -2,7 +2,8 @@ const s = io(), $ = i => document.getElementById(i), K = { c1: '1. çinko', c2: 
 const money = n => '$' + (+n || 0).toLocaleString('tr-TR'), show = v => ['land', 'auth', 'lobby', 'game'].forEach(x => $(x).hidden = x !== v);
 const ST = { waiting: 'bekliyor', running: 'oynanıyor', finished: 'bitti' };
 let st = { id: 0, drawn: [], prizes: {}, win: { c1: [], c2: [], t: [] } }, snd = false, ac, inTable = false, sat = false;
-for (let i = 1; i <= 90; i++) $('board').insertAdjacentHTML('beforeend', `<i>${i}</i>`);
+const HUE = [8, 30, 50, 95, 150, 185, 215, 262, 320], col = n => n < 10 ? 0 : n === 90 ? 8 : Math.floor(n / 10), rowOf = n => n === 90 ? 11 : n < 10 ? n + 1 : n % 10 + 1;
+for (let i = 1; i <= 90; i++) $('board').insertAdjacentHTML('beforeend', `<i style="grid-area:${rowOf(i)}/${col(i) + 1};--h:${HUE[col(i)]}">${i}</i>`);
 const ONES = ['', 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz'], TENS = ['', 'on', 'yirmi', 'otuz', 'kırk', 'elli', 'altmış', 'yetmiş', 'seksen', 'doksan'];
 const sayNum = n => TENS[Math.floor(n / 10)] + (n % 10 ? (n >= 10 ? ' ' : '') + ONES[n % 10] : '') + (n >= 10 ? '. ' + String(n).split('').map(d => ONES[+d] || 'sıfır').join(' ') : '');
 function say(t) {
@@ -27,13 +28,13 @@ function refresh() {
   s.emit('deck', 0, d => { const can = sat && d && st.status === 'waiting' && !d.some(c => c.mine); $('deck').hidden = !can; if (can) $('deck').innerHTML = `<h2>Kartını seç (${money(st.price)})</h2><div id="deckg">${d.map(dk).join('')}</div>`; });
   loadMine();
 }
-s.on('lobby', L => $('tl').innerHTML = L.map(t => `<div class="panel row"><h2>Masa ${money(t.price)}</h2><span>${t.seats}/${t.max} oyuncu, ${t.picked}/24 kart alındı, ${ST[t.status]}</span><button data-j="${t.id}" ${t.status !== 'waiting' || t.seats >= t.max ? 'disabled' : ''}>Katıl</button><button data-w="${t.id}" class="alt">İzle</button></div>`).join(''));
+s.on('lobby', L => $('tl').innerHTML = L.map(t => `<div class="tbl"><div class="tp"><b>${money(t.price)}</b><span class="pill ${t.status}">${ST[t.status]}</span></div><div class="seats" title="${t.seats}/${t.max} oyuncu">${Array.from({ length: t.max }, (_, i) => `<i class="${i < t.seats ? 'on' : ''}"></i>`).join('')}</div><p>${t.seats}/${t.max} oyuncu, ${t.picked}/24 kart alındı</p><button data-j="${t.id}" ${t.status !== 'waiting' || t.seats >= t.max ? 'disabled' : ''}>Katıl</button><button data-w="${t.id}" class="alt">İzle</button></div>`).join(''));
 s.on('state', n => {
   const old = st, last = n.drawn[n.drawn.length - 1], same = n.id === old.id; st = n;
   if (!same && old.id && sat) { inTable = sat = false; show('lobby'); loadMine(); return; }
-  $('ball').textContent = last || '—';
+  $('ball').textContent = last || '—'; $('ball').style.setProperty('--h', last ? HUE[col(last)] : 220);
   if (same && n.drawn.length > old.drawn.length) { $('ball').classList.remove('pop'); void $('ball').offsetWidth; $('ball').classList.add('pop'); say(sayNum(last)); }
-  $('hist').innerHTML = n.drawn.slice(-9, -1).reverse().map(x => `<b>${x}</b>`).join('');
+  $('hist').innerHTML = n.drawn.slice(-9, -1).reverse().map(x => `<b style="--h:${HUE[col(x)]}">${x}</b>`).join('');
   document.querySelectorAll('#board i').forEach((e, i) => e.className = n.drawn.includes(i + 1) ? (i + 1 === last ? 'last' : 'on') : '');
   $('prizes').innerHTML = Object.keys(K).map(k => `<div><small>${K[k]}</small><strong>${money(n.prizes[k])}</strong><em>${n.win[k].length ? n.win[k].join(', ') : 'Henüz yok'}</em></div>`).join('');
   $('stat').textContent = `Masa ${money(n.price)}: ${n.drawn.length}/90 çekildi, ${n.count}/24 kart`;
@@ -63,8 +64,10 @@ document.querySelectorAll('#af button').forEach(b => b.onclick = () => s.emit(b.
 s.on('connect', () => { let t; try { t = localStorage.tk; } catch (e) {} if (t) s.emit('resume', t, r => r.ok ? enter({ name: r.name, token: t }) : !$('lobby').hidden && location.reload()); });
 $('back').onclick = () => { s.emit('leave'); inTable = sat = false; show('lobby'); loadMine(); };
 $('out').onclick = () => { try { s.emit('logout', localStorage.tk); localStorage.removeItem('tk'); } catch (e) {} location.reload(); };
+document.onkeydown = e => { if (e.key === 'Escape') $('rules').hidden = true; };
 document.onclick = e => {
+  if (e.target.id === 'rules') $('rules').hidden = true;
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.j) join(d.j, true); else if (d.w) join(d.w, false);
+  if (d.rules) $('rules').hidden = false; else if (d.close) $('rules').hidden = true; else if (d.j) join(d.j, true); else if (d.w) join(d.w, false);
   else if (d.pick && confirm(`Kart ${d.pick} alınsın mı? ${money(st.price)} bakiyenden düşer.`)) s.emit('pick', +d.pick, r => r.err && alert(r.err));
 };
