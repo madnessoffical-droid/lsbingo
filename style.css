@@ -56,3 +56,14 @@ td:nth-child(1){--h:8}td:nth-child(2){--h:30}td:nth-child(3){--h:50}td:nth-child
 .stage .prizes{padding:12px}.stage .prizes strong{font-size:clamp(18px,3.4vh,34px)}.stage .prizes div{padding:8px 14px}
 #mine.two .panel{padding:8px 10px;margin-bottom:8px}#mine.two h2{font-size:13px;margin-bottom:4px}#mine.two td{height:clamp(18px,3.1vh,34px);font-size:13px}#mine.two table{border-spacing:2px}#mine.two .win{padding:5px 10px;font-size:12px;margin-top:6px}
 @media(max-width:900px){.stage{height:auto}.mid{grid-template-columns:1fr}#mine{width:auto}.boardp #board{grid-template-rows:none}#board i{padding:.25em 0}}
+/* Yönetici kartları atar, TV ekranı tüm kartları gösterir */
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--cw,200px),1fr));gap:10px;align-content:start;overflow:auto;min-height:0}
+.ct{background:var(--panel2);border-radius:12px;padding:8px}.ct.taken{opacity:.55}.ct.won{outline:2px solid var(--gold)}
+.ch{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;margin-bottom:5px;font-size:clamp(11px,1.9vh,15px)}.ch span{color:var(--muted)}.ch em{font-style:normal;background:var(--gold);color:var(--ink);padding:0 8px;border-radius:999px;font-weight:800}
+.ct .mini{border-spacing:2px;max-width:none}.ct .mini td{height:clamp(14px,2.5vh,28px);font-size:clamp(10px,1.8vh,17px);border-radius:3px;padding:0}
+@media(min-width:901px){.mid{grid-template-columns:minmax(380px,.8fr) minmax(0,1.2fr)}}
+.nums{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.nums button{width:46px;margin:0;padding:8px 0}.nums button.tk{background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+header a{margin-left:12px}
+#cards.dense .mini td{height:clamp(12px,2.1vh,24px)}#cards.dense .ct{padding:6px}
+.stage.pick{grid-template-rows:minmax(0,1fr) auto}.stage.pick .top,.stage.pick .boardp{display:none}.stage.pick .mid{grid-template-columns:1fr}
+@media(max-height:800px){#cards .mini td{height:clamp(11px,1.95vh,20px)}.ch{margin-bottom:3px}.ct{padding:5px 6px}}
