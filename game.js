@@ -40,7 +40,7 @@ s.on('state', n => {
   $('cards').classList.toggle('dense', list.length > 8); document.querySelector('.stage').classList.toggle('pick', wait); $('cards').style.setProperty('--cw', (wait ? 190 : list.length <= 6 ? 260 : list.length <= 12 ? 210 : 165) + 'px');
   $('cards').innerHTML = list.map(c => `<div class="ct ${wait && c.owner ? 'taken' : ''} ${c.w.length ? 'won' : ''}"><div class="ch"><b>Kart ${c.n}</b><span>${esc(c.owner || (wait ? 'boş' : 'kasa'))}</span>${c.w.map(k => `<em>${K[k]}</em>`).join('')}</div>${grid(c.grid, n.drawn, 'mini')}</div>`).join('') || '<p>Bu turda kart alınmadı.</p>';
 });
-const open = id => { tid = ['t1', 't5', 't10'].includes(id) ? id : ''; st = EMPTY(); show(tid ? 'game' : 'lobby'); s.emit('watch', { id: tid }); };
+const open = id => { tid = ['t250', 't500', 't1000'].includes(id) ? id : ''; st = EMPTY(); show(tid ? 'game' : 'lobby'); s.emit('watch', { id: tid }); };
 window.onhashchange = () => open(location.hash.slice(1));
 s.on('connect', () => open(location.hash.slice(1)));
 $('back').onclick = () => { location.hash = ''; };

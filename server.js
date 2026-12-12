@@ -6,7 +6,7 @@ app.get('/health', (_, r) => r.send('ok'));
 
 const rnd = n => Math.floor(Math.random() * n), pk = s => String(s || '').trim().toLocaleLowerCase('tr-TR');
 let cards = new Map(), rounds = new Map(), pool = 100, rseq = Date.now();
-const TB = [{ id: 't1', price: 1000, max: 15 }, { id: 't5', price: 5000, max: 10 }, { id: 't10', price: 10000, max: 5 }].map(t => ({ ...t, auto: null, round: null }));
+const TB = [{ id: 't250', price: 250, max: 15 }, { id: 't500', price: 500, max: 10 }, { id: 't1000', price: 1000, max: 5 }].map(t => ({ ...t, auto: null, round: null }));
 const stopAuto = t => { clearInterval(t.auto); t.auto = null; };
 
 // Kalıcı kayıt: DATABASE_URL varsa turlar ve kartlar Postgres'e yazılır, site açılırken oradan okunur.
